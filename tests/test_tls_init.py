@@ -136,6 +136,8 @@ class TlsInitTests(unittest.TestCase):
                 connection, _ = listener.accept()
                 with server_context.wrap_socket(connection, server_side=True) as tls_socket:
                     received.append(tls_socket.recv(1))
+                    # Acknowledge so the client only hangs up after the byte was read.
+                    tls_socket.sendall(b"y")
             except (OSError, ssl.SSLError) as error:  # pragma: no cover - diagnostic
                 # Windows aborts the socket while closing once the client has hung up
                 # (WSAECONNABORTED); only an error before the byte arrived is a failure.
@@ -150,10 +152,12 @@ class TlsInitTests(unittest.TestCase):
         ):
             peer = client.getpeercert(binary_form=True)
             client.sendall(b"x")
+            acknowledgement = client.recv(1)
         thread.join(timeout=5)
 
         self.assertEqual(failures, [])
         self.assertEqual(received, [b"x"])
+        self.assertEqual(acknowledgement, b"y")
         assert peer is not None
         peer_pem = ssl.DER_cert_to_PEM_cert(peer)
         self.assertIn(f"SPKI pin:    {certificate_pin_from_pem(peer_pem)}", output)
