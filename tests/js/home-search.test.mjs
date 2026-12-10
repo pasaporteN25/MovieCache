@@ -10,7 +10,7 @@ const searchSource = await readFile(new URL('surfaces/home-search.js', base), 'u
 const recentSource = await readFile(new URL('core/recent-searches.js', base), 'utf8');
 
 async function loadModules(fetchImpl) {
-  const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout, console, globalThis: {} });
+  const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout, setInterval, clearInterval, console, globalThis: {} });
   const recent = new vm.SourceTextModule(recentSource, { context });
   await recent.link(() => { throw new Error('sin imports'); });
   await recent.evaluate();

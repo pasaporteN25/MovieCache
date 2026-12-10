@@ -53,3 +53,7 @@
   #homeView .spotlight-layout:has(.hs-root[data-open="true"]) .home-desk-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hs-root * { transition: none !important; animation: none !important; } }
+.hs-topic-notice { margin: 0; padding: 8px 10px; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; overflow-wrap: anywhere; border-left: 2px solid var(--gold); }
+.hs-topic-link { background: var(--surface-shade); border: 1px solid var(--line); }
+.hs-topic-row .hs-source { flex-basis: 100%; }
+.hs-topic-candidate { padding-left: 20px; }

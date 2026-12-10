@@ -36,8 +36,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   bloqueado. Cada campo escrito queda registrado como dato de Wikidata. Un artículo
   que Wikipedia devuelve sin id no se vuelve a consultar hasta dentro de un mes.
 
-- Vista previa de un tema de FilmAffinity [IP7] (servidor; la tarjeta en Inicio llega
-  aparte). Pegar en el buscador una URL `movietopic.php?topic=ID` o `topics.php` ya no
+- Vista previa de un tema de FilmAffinity [IP7], también disponible como tarjeta en
+  el buscador de Inicio, con paginación, candidatos y enlaces a las fichas. Pegar en el buscador una URL `movietopic.php?topic=ID` o `topics.php` ya no
   se intenta resolver como obra: `/api/search` devuelve `link` con
   `kind=filmaffinity_topic` (o `filmaffinity_topics_index`) y ningún resultado externo.
   `GET /api/external/filmaffinity-topic?url=…&page=1..3` trae el tema de a 30 fichas
