@@ -38,6 +38,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Cambiado
 
+- Colección compacta sus controles en teléfonos, agrupa las acciones secundarias de resultados y amplía los controles de búsqueda para facilitar su uso táctil. [MW1.3b]
+
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
   móvil el panel ocupa la pantalla y mantiene visible la confirmación.
