@@ -305,7 +305,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           }
         }
         fields.query.value = query;
-        if (query.length >= 2 && query !== activeQuery) {
+        if (query && query !== activeQuery) {
           await runSearch({ updateHistory: false });
           if (window.location.href !== restoringUrl) return;
         } else if (!query && activeQuery) {
@@ -317,7 +317,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           });
         } else {
           render();
-          setSearchState(query.length >= 2 ? "results" : "idle", query.length >= 2 ? collectionSearchMessage() : "");
+          setSearchState(query ? "results" : "idle", query ? collectionSearchMessage() : "");
         }
         if (movieId && items.some((item) => item.id === movieId) && movieId !== selectedDetailId) {
           openDetail(movieId, { updateHistory: false, presentation: requestedView === "catalog" ? "back-cover" : "dossier" });

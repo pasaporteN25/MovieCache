@@ -62,6 +62,11 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 - La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
   un error al abrir una obra desde la revisión de coincidencias de búsqueda.
+- La caja de búsqueda de Colección deja pasar una consulta de una sola letra [B2.1]: `M`,
+  `Z` o `9` encuentran la película de ese título en tu colección, como ya lo hacían la API
+  y la CLI. Con una letra no se consultan las fuentes externas (siguen desde 2 caracteres,
+  y el estado lo dice); buscar una referencia externa para una ficha también las sigue
+  pidiendo.
 
 ### Cambiado
 
