@@ -9,11 +9,14 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 ### Antes de actualizar
 
 - **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
-  cambian de formato.
+  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos también cambian (ver abajo).
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
+- **Los catálogos también cambian de formato [X12.C5].** `movie-inbox.db` pasa del
+  esquema v6 al v7 al abrirse y las exportaciones JSON pasan de v10 a v11; la 0.10.0
+  no abre ninguno de los dos después. Las decisiones de Curaduría existentes se
+  conservan tal cual.
 
 ### Agregado
 
@@ -47,6 +50,13 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   demás fuentes únicamente si Jikan no devuelve nada; si el caso mezcla anime con una
   película o serie, Jikan va primero y después el resto. Elegir una fuente a mano sigue
   mandando.
+- Curaduría puede relacionar fichas distintas en vez de unirlas [X12.C5]: partes
+  (Vol. 1 y Vol. 2), temporadas o cortes/versiones. `POST /api/curation/duplicate` acepta
+  `status: "related"` con `relation: "parts" | "seasons" | "cuts"`. Cada ficha queda
+  exactamente como estaba —campos, `en_catalogo`, estado vista/por ver, archivos y
+  campos bloqueados—, el caso sale de la cola, «Resolver duplicados claros» nunca las
+  une y la decisión se deshace desde el historial. `/api/curation` las lista en
+  `relations` y las cuenta en `counts.related`.
 
 ### Cambiado
 

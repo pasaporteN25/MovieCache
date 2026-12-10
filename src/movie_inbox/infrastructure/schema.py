@@ -15,6 +15,7 @@ from movie_inbox.domain.catalog import normalize_personal_changed_at
 from movie_inbox.domain.curation import (
     DUPLICATE_DECISION_STATUSES,
     LINK_CURATION_STATUSES,
+    WORK_RELATIONS,
     normalize_duplicate_decisions,
     normalize_link_curation_status,
 )
@@ -39,7 +40,7 @@ from movie_inbox.domain.releases import (
     normalize_release_dates,
 )
 
-SCHEMA_VERSION = 10
+SCHEMA_VERSION = 11
 BACKUP_LIMIT = 1
 CATALOG_FIELDS = [
     "id",
@@ -224,6 +225,7 @@ def migrate_catalog_document(raw: Any) -> dict[str, Any]:
         7: v7_to_v8,
         8: v8_to_v9,
         9: v9_to_v10,
+        10: v10_to_v11,
     }
     while document["schema_version"] < SCHEMA_VERSION:
         migration = migrations.get(document["schema_version"])
@@ -357,6 +359,20 @@ def v9_to_v10(document: dict[str, Any]) -> dict[str, Any]:
     return {"schema_version": 10, "items": rows}
 
 
+def v10_to_v11(document: dict[str, Any]) -> dict[str, Any]:
+    """[X12 C5] v11 lets a duplicate decision say "related" (with a relation).
+
+    Nothing a v10 catalogue holds changes: its decisions are all "deferred" or
+    "not_duplicate", which v11 reads exactly the same.
+    """
+
+    rows: list[dict[str, Any]] = []
+    for row in copy_item_rows(document.get("items"), "v10"):
+        item = normalize_legacy_item(row)
+        rows.append(item)
+    return {"schema_version": 11, "items": rows}
+
+
 def validate_catalog_document(document: Mapping[str, Any]) -> None:
     extra = set(document) - {"schema_version", "items"}
     if extra:
@@ -421,13 +437,20 @@ def validate_catalog_item(row: Any, index: int = 0) -> None:
             raise CatalogSchemaError(
                 f"items[{index}].duplicate_decisions contains an invalid decision"
             )
-        if set(decision) != {"status", "updated_at"}:
+        related = decision.get("status") == "related"
+        expected_keys = {"status", "updated_at", *(("relation",) if related else ())}
+        if set(decision) != expected_keys:
             raise CatalogSchemaError(
-                f"items[{index}].duplicate_decisions.{reference} must contain status and updated_at"
+                f"items[{index}].duplicate_decisions.{reference} must contain "
+                f"{', '.join(sorted(expected_keys))}"
             )
         if decision.get("status") not in DUPLICATE_DECISION_STATUSES:
             raise CatalogSchemaError(
                 f"items[{index}].duplicate_decisions.{reference}.status is invalid"
+            )
+        if related and decision.get("relation") not in WORK_RELATIONS:
+            raise CatalogSchemaError(
+                f"items[{index}].duplicate_decisions.{reference}.relation is invalid"
             )
         if not isinstance(decision.get("updated_at"), str):
             raise CatalogSchemaError(

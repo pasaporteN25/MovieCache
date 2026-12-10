@@ -21,6 +21,8 @@ from movie_inbox.domain.curation import (
     apply_link_curation_decision,
     curation_item_reference,
     curation_timestamp,
+    normalize_work_relation,
+    work_relation_label,
 )
 from movie_inbox.domain.merge_review import (
     MergeReviewError,
@@ -334,10 +336,19 @@ class CurationWorkflowService:
         members: Sequence[CatalogPointer],
         status: str,
         *,
+        relation: str = "",
         member_references: Sequence[str] = (),
         history_mode: str,
         session_id: str,
     ) -> dict[str, Any]:
+        """Record one decision for every pair of a group.
+
+        [X12 C5] "related" keeps every entry as it is -- its own fields,
+        `en_catalogo`, status and files -- and only writes the relation on each
+        pair. Nothing is merged; undo restores the previous decisions.
+        """
+
+        work_relation = normalize_work_relation(status, relation)
         states = self._capture_group(members)
         references = self._validated_group_references(states, member_references)
         if not references:
@@ -347,13 +358,23 @@ class CurationWorkflowService:
             updated = dict(state["item"])
             for other_reference in references:
                 if other_reference != own_reference:
-                    apply_duplicate_curation_decision(updated, other_reference, status)
+                    apply_duplicate_curation_decision(
+                        updated, other_reference, status, work_relation
+                    )
             after.append(_state_with_item(state, normalize_item(updated).to_dict()))
         labels = {
             "pending": "Grupo devuelto a pendientes",
             "deferred": "Grupo de duplicados pospuesto",
             "not_duplicate": "Entradas del grupo marcadas como distintas",
+            "related": f"Entradas del grupo relacionadas como {_relation_label(work_relation)}",
         }
+        summary: dict[str, Any] = {
+            "member_count": len(states),
+            "member_titles": [_state_title(state) for state in states],
+            "decision": status,
+        }
+        if work_relation:
+            summary["relation"] = work_relation
         operation = self._commit_operation(
             action="duplicate_group_curation",
             label=f"{labels.get(status, 'Decision de grupo')}: {len(states)} entradas",
@@ -361,11 +382,7 @@ class CurationWorkflowService:
             after=after,
             history_mode=history_mode,
             session_id=session_id,
-            summary={
-                "member_count": len(states),
-                "member_titles": [_state_title(state) for state in states],
-                "decision": status,
-            },
+            summary=summary,
         )
         return {"operation": public_operation(operation)}
 
@@ -406,18 +423,28 @@ class CurationWorkflowService:
         other_reference: str,
         status: str,
         *,
+        relation: str = "",
         history_mode: str,
         session_id: str,
     ) -> dict[str, Any]:
+        work_relation = normalize_work_relation(status, relation)
         before = self._capture(pointer)
         updated = dict(before["item"])
-        apply_duplicate_curation_decision(updated, other_reference, status)
+        apply_duplicate_curation_decision(updated, other_reference, status, work_relation)
         after = _state_with_item(before, normalize_item(updated).to_dict())
         labels = {
             "pending": "Coincidencia devuelta a pendientes",
             "deferred": "Coincidencia pospuesta",
             "not_duplicate": "Entradas marcadas como distintas",
+            "related": f"Entradas relacionadas como {_relation_label(work_relation)}",
         }
+        summary: dict[str, Any] = {
+            "primary_title": _state_title(before),
+            "other_reference": str(other_reference or ""),
+            "decision": status,
+        }
+        if work_relation:
+            summary["relation"] = work_relation
         operation = self._commit_operation(
             action="duplicate_curation",
             label=f"{labels.get(status, 'Decision de duplicado')}: {_state_title(before)}",
@@ -425,11 +452,7 @@ class CurationWorkflowService:
             after=[after],
             history_mode=history_mode,
             session_id=session_id,
-            summary={
-                "primary_title": _state_title(before),
-                "other_reference": str(other_reference or ""),
-                "decision": status,
-            },
+            summary=summary,
         )
         return {"operation": public_operation(operation)}
 
@@ -878,6 +901,10 @@ def _state_reference(state: Mapping[str, Any] | None) -> str:
 def _state_title(state: Mapping[str, Any]) -> str:
     item = state.get("item")
     return _item_title(item if isinstance(item, Mapping) else {})
+
+
+def _relation_label(relation: str) -> str:
+    return work_relation_label(relation).casefold()
 
 
 def _item_title(item: Mapping[str, Any]) -> str:

@@ -7,7 +7,11 @@ from collections.abc import Mapping
 from typing import Any
 
 from movie_inbox.domain.catalog import external_link_coverage, has_external_link
-from movie_inbox.domain.curation import curation_item_reference
+from movie_inbox.domain.curation import (
+    curation_item_reference,
+    normalize_duplicate_decisions,
+    work_relation_label,
+)
 from movie_inbox.domain.metadata import normalize_local_files
 from movie_inbox.domain.work_identity import (
     annotate_duplicate_items,
@@ -21,6 +25,7 @@ def build_curation_payload(items: list[dict[str, Any]]) -> dict[str, Any]:
     cases = [*_duplicate_cases(items), *_missing_link_cases(items)]
     cases.sort(key=_case_sort_key)
     pending = [case for case in cases if case["status"] == "pending"]
+    relations = _related_groups(items)
     return {
         "counts": {
             "pending": len(pending),
@@ -28,8 +33,12 @@ def build_curation_payload(items: list[dict[str, Any]]) -> dict[str, Any]:
             "missing_link": sum(1 for case in pending if case["type"] == "missing_link"),
             "partial_link": sum(1 for item in items if external_link_coverage(item) in (1, 2)),
             "deferred": sum(1 for case in cases if case["status"] == "deferred"),
+            "related": len(relations),
         },
         "cases": cases,
+        # [X12 C5] Entries a person said are distinct works that belong
+        # together. Not cases: nothing is pending about them.
+        "relations": relations,
     }
 
 
@@ -120,6 +129,63 @@ def _duplicate_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return cases
+
+
+def _related_groups(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Connected groups of entries joined by the same recorded relation."""
+
+    by_reference = {curation_item_reference(item): item for item in items}
+    by_id: dict[str, list[str]] = {}
+    for reference, item in by_reference.items():
+        by_id.setdefault(str(item.get("id") or ""), []).append(reference)
+    adjacency: dict[tuple[str, str], set[str]] = {}
+    for reference, item in by_reference.items():
+        for other, decision in normalize_duplicate_decisions(
+            item.get("duplicate_decisions")
+        ).items():
+            if decision.get("status") != "related":
+                continue
+            relation = str(decision.get("relation") or "")
+            # Decisions name the other entry by reference, or by bare id when
+            # written before references carried the source file.
+            targets = [other] if other in by_reference else by_id.get(other, [])
+            for target in targets:
+                if target == reference:
+                    continue
+                adjacency.setdefault((relation, reference), set()).add(target)
+                adjacency.setdefault((relation, target), set()).add(reference)
+
+    groups: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for relation, seed in sorted(adjacency):
+        if (relation, seed) in seen:
+            continue
+        component: set[str] = set()
+        pending = [seed]
+        while pending:
+            reference = pending.pop()
+            if reference in component:
+                continue
+            component.add(reference)
+            pending.extend(adjacency.get((relation, reference), set()) - component)
+        seen.update((relation, reference) for reference in component)
+        member_references = sorted(component)
+        groups.append(
+            {
+                "id": f"related:{_case_digest(relation, *member_references)}",
+                "relation": relation,
+                "label": work_relation_label(relation),
+                "members": [
+                    _item_summary(by_reference[reference]) for reference in member_references
+                ],
+            }
+        )
+    groups.sort(
+        key=lambda group: min(
+            (str(member["title"]).casefold() for member in group["members"]), default=""
+        )
+    )
+    return groups
 
 
 def _missing_link_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

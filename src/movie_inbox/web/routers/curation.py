@@ -325,6 +325,7 @@ def curate_duplicate(
             result = request_workflow(request).update_duplicate_group_decision(
                 members,
                 str(body.get("status") or ""),
+                relation=str(body.get("relation") or ""),
                 member_references=member_references,
                 history_mode=str(body.get("history_mode") or "persistent"),
                 session_id=history_session_id(request),
@@ -334,6 +335,7 @@ def curate_duplicate(
                 catalog_pointer(catalog, body),
                 str(body.get("other_reference") or ""),
                 str(body.get("status") or ""),
+                relation=str(body.get("relation") or ""),
                 history_mode=str(body.get("history_mode") or "persistent"),
                 session_id=history_session_id(request),
             )
