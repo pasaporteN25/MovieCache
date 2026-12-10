@@ -15,6 +15,13 @@ through the existing reviewed compare/merge (`/api/curation/compare` and
 Invariant 3 holds because the verdicts come from `compare_profiles`, which
 reads ids, articles, links, titles, year and kind -- never description, cast,
 genres or tags.
+
+[X12 C6] Anime goes straight to Jikan (MyAnimeList). Wikipedia, IMDb and
+FilmAffinity know anime under English or Spanish release titles and often as a
+film or a series, so asking all of them first buries the one source whose id
+is the anime's identity. A case where every member is anime asks Jikan alone
+and only falls back to every source when Jikan has nothing; a case that mixes
+anime with a film or series asks Jikan first and then the rest.
 """
 
 from __future__ import annotations
@@ -24,7 +31,13 @@ from dataclasses import dataclass
 from typing import Any
 
 from movie_inbox.domain.curation import curation_item_reference
-from movie_inbox.domain.work_identity import IdentityVerdict, compare_profiles, work_profile
+from movie_inbox.domain.work_identity import (
+    IdentityVerdict,
+    compare_profiles,
+    explicit_kind,
+    external_ids,
+    work_profile,
+)
 
 # (query, source) -> search results, the same rows `/api/search` returns. A
 # source that fails returns what it has; the gateway's snapshot says why.
@@ -49,6 +62,8 @@ class ReferencePlan:
     query: str
     sources: tuple[str, ...]
     strategy: str
+    # Stop at the first source that answers; the later ones are a fallback.
+    first_answer_wins: bool = False
 
 
 class CurationReferenceService:
@@ -70,6 +85,9 @@ class CurationReferenceService:
             raise CurationReferenceError("Missing reference query")
         if requested:
             return ReferencePlan(text, (requested,), "explicit")
+        anime = [is_anime(member) for member in members]
+        if any(anime):
+            return ReferencePlan(text, ("jikan", "all"), "anime_jikan_first", all(anime))
         return ReferencePlan(text, ("all",), "all")
 
     def search_case(
@@ -93,9 +111,7 @@ class CurationReferenceService:
                 if key:
                     seen.add(key)
                 results.append(result)
-            if results and plan.strategy != "all":
-                # A source asked first that already answered is the answer;
-                # the next one is only a fallback.
+            if results and plan.first_answer_wins:
                 break
         profiles = [(curation_item_reference(member), work_profile(member)) for member in members]
         annotated = [
@@ -121,6 +137,12 @@ class CurationReferenceService:
             # Said in the payload so no client has to assume it.
             "applies_automatically": False,
         }
+
+
+def is_anime(member: Mapping[str, Any]) -> bool:
+    """Anime by its own kind, or by already carrying a MyAnimeList id."""
+
+    return explicit_kind(member) == "anime" or "mal" in external_ids(member)
 
 
 def reference_query(members: Sequence[Mapping[str, Any]]) -> str:

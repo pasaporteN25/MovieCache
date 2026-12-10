@@ -42,6 +42,11 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   la app. Es sólo evidencia: no escribe, no decide y no une nada; aplicar una referencia
   sigue pasando por el comparador. Por ahora es contrato de servidor: la pantalla llega
   con el frente visual.
+- El anime va directo a Jikan en esa búsqueda [X12.C6]: si todas las fichas del caso son
+  anime (por su tipo o porque ya tienen id de MyAnimeList) se consulta sólo Jikan, y las
+  demás fuentes únicamente si Jikan no devuelve nada; si el caso mezcla anime con una
+  película o serie, Jikan va primero y después el resto. Elegir una fuente a mano sigue
+  mandando.
 
 ### Cambiado
 

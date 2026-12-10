@@ -164,6 +164,74 @@ class ServiceTests(unittest.TestCase):
         )
 
 
+MAL_AKIRA = "https://myanimelist.net/anime/47"
+JIKAN_AKIRA = {"source": "jikan", "url": MAL_AKIRA, "title": "Akira", "mal_id": "47"}
+
+
+class AnimeGoesToJikanTests(unittest.TestCase):
+    """[X12 C6]"""
+
+    def test_an_anime_case_asks_jikan_alone_when_it_answers(self) -> None:
+        members = [_member("a", title="Akira", year="1988", kind="anime")]
+        search = RecordingSearch({"jikan": [JIKAN_AKIRA], "all": [{"url": "x", "title": "x"}]})
+
+        payload = CurationReferenceService(search).search_case(members)
+
+        self.assertEqual(search.calls, [("Akira 1988", "jikan")])
+        self.assertEqual(payload["strategy"], "anime_jikan_first")
+        self.assertEqual(payload["consulted"], ["jikan"])
+        self.assertEqual([row["url"] for row in payload["results"]], [MAL_AKIRA])
+
+    def test_every_source_is_the_fallback_when_jikan_has_nothing(self) -> None:
+        members = [_member("a", title="Akira", year="1988", kind="anime")]
+        wikipedia = {
+            "source": "wikipedia",
+            "url": "https://en.wikipedia.org/wiki/Akira_(1988_film)",
+            "title": "Akira",
+        }
+        search = RecordingSearch({"jikan": [], "all": [wikipedia]})
+
+        payload = CurationReferenceService(search).search_case(members)
+
+        self.assertEqual(search.calls, [("Akira 1988", "jikan"), ("Akira 1988", "all")])
+        self.assertEqual(payload["consulted"], ["jikan", "all"])
+        self.assertEqual(payload["count"], 1)
+
+    def test_a_myanimelist_id_makes_an_entry_anime_whatever_its_kind(self) -> None:
+        members = [_member("a", title="Akira", year="1988", kind="pelicula", mal_id="47")]
+        search = RecordingSearch({"jikan": [JIKAN_AKIRA]})
+
+        payload = CurationReferenceService(search).search_case(members)
+
+        self.assertEqual(payload["consulted"], ["jikan"])
+        reference = payload["results"][0]["reference"]
+        self.assertEqual(reference["signal"], "same_work_for_all")
+        self.assertEqual(reference["verdicts"][0]["reason"], "shared_mal_id")
+
+    def test_a_case_mixing_anime_and_film_asks_jikan_first_then_the_rest(self) -> None:
+        members = [
+            _member("anime", title="Akira", year="1988", kind="anime"),
+            _member("film", title="Akira", year="1988", kind="pelicula"),
+        ]
+        search = RecordingSearch(
+            {"jikan": [JIKAN_AKIRA], "all": [JIKAN_AKIRA, {"url": "https://w/x", "title": "x"}]}
+        )
+
+        payload = CurationReferenceService(search).search_case(members)
+
+        self.assertEqual(search.calls, [("Akira 1988", "jikan"), ("Akira 1988", "all")])
+        # The Jikan row seen twice is listed once.
+        self.assertEqual([row["url"] for row in payload["results"]], [MAL_AKIRA, "https://w/x"])
+
+    def test_films_and_series_still_ask_every_source_and_a_chosen_source_wins(self) -> None:
+        film = [_member("a", title="Heat", year="1995", kind="pelicula")]
+        search = RecordingSearch({})
+        CurationReferenceService(search).search_case(film)
+        anime = [_member("b", title="Akira", year="1988", kind="anime")]
+        CurationReferenceService(search).search_case(anime, source="wikipedia")
+        self.assertEqual(search.calls, [("Heat 1995", "all"), ("Akira 1988", "wikipedia")])
+
+
 class HttpTests(unittest.TestCase):
     def setUp(self) -> None:
         self.temporary = tempfile.TemporaryDirectory()
