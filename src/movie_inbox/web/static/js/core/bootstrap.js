@@ -1,3 +1,4 @@
+import { initializeCharadesReview } from "../surfaces/charades-review.js";
 import { initializeDevices } from "../surfaces/account-devices.js";
 import { handlePosterError, handlePosterLoad } from "./card.js";
 import { handleBackCoverImageError, handleBackCoverImageLoad } from "./back-cover-images.js";
@@ -167,6 +168,7 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.privacyButton.addEventListener("click", openPrivacyDialog);
       fields.logoutButton.addEventListener("click", logout);
       initializeDevices();
+      initializeCharadesReview();
       fields.createMemberButton.addEventListener("click", openMemberDialog);
       fields.createLibraryButton.addEventListener("click", () => openLibraryDialog());
       fields.catalogExportActions.addEventListener("click", downloadCatalogExport);

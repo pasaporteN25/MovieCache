@@ -17,6 +17,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Agregado
 
+- El owner puede repartir las obras pendientes de Charadas en cuatro dificultades, con teclado o pantalla táctil, avance guardado y deshacer la última decisión.
+
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
   más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla

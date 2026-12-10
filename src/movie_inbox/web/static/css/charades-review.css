@@ -1,0 +1,22 @@
+.charades-review { width: min(760px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); }
+.charades-review .member-dialog-surface { max-height: inherit; overflow-y: auto; }
+.charades-review h2 { margin: 4px 0 0; font-family: "Oswald", sans-serif; letter-spacing: .04em; }
+.charades-kicker { color: var(--text-cyan-soft); font: 12px "IBM Plex Mono", monospace; letter-spacing: .1em; }
+.charades-body { padding: 0 24px 24px; }
+.charades-body p { line-height: 1.4; }
+.charades-progress { display: flex; justify-content: space-between; gap: 12px; color: var(--text-gold-soft); font: 14px "IBM Plex Mono", monospace; }
+.charades-hint { color: var(--muted); font-size: 13px; }
+.charades-list { max-height: min(35vh, 300px); overflow-y: auto; border: 1px solid var(--control-border); background: var(--case); }
+.charades-list:focus-visible { outline: 3px solid var(--teal); outline-offset: 3px; }
+.charades-row { display: flex; width: 100%; min-height: 48px; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 14px; border: 0; border-bottom: 1px solid var(--control-border); background: transparent; color: var(--ink); text-align: left; font-size: 16px; }
+.charades-row span { overflow-wrap: anywhere; }
+.charades-row small { flex: none; font-size: 12px; color: var(--muted); }
+.charades-row[aria-selected="true"] { background: var(--cream); box-shadow: inset 4px 0 var(--red); }
+.charades-selected { color: var(--text-cyan-soft); overflow-wrap: anywhere; }
+.charades-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.charades-actions button { min-width: 0; min-height: 48px; padding: 8px; font-size: 14px; }
+.charades-actions kbd { display: inline-block; padding: 2px 5px; border: 1px solid currentColor; font: 12px "IBM Plex Mono", monospace; }
+.charades-footer { display: flex; gap: 8px; margin-top: 14px; }
+.charades-footer button { min-height: 44px; }
+#charadesFeedback { min-height: 1.4em; color: var(--text-gold-soft); }
+@media (max-width: 600px) { .charades-body { padding-inline: 16px; } .charades-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); } .charades-progress { flex-wrap: wrap; } }
