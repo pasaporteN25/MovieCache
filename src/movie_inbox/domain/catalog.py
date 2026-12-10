@@ -7,6 +7,7 @@ import hashlib
 import re
 from collections.abc import Mapping, MutableMapping, Sequence
 from datetime import UTC, datetime
+from functools import lru_cache
 from typing import Any
 from urllib.parse import urlparse
 
@@ -293,7 +294,17 @@ def stable_id(value: str) -> str:
 
 
 def canonical_url(url: str) -> str:
-    value = str(url or "").strip()
+    return _canonical_url(str(url or ""))
+
+
+# The pure URL helpers below run once per link field of every item on each
+# catalogue pass (load, duplicate annotation, membership). Their result depends
+# only on the string -- EXTERNAL_LINK_HOSTS is a module constant -- so it is
+# remembered. The public wrappers coerce to ``str`` first, so the cache key is
+# always a hashable string and never an arbitrary caller value.
+@lru_cache(maxsize=65536)
+def _canonical_url(url: str) -> str:
+    value = url.strip()
     if not value:
         return ""
     try:
@@ -324,8 +335,13 @@ def trusted_external_url(url: str) -> str:
 
 
 def external_source_name(url: str) -> str:
+    return _external_source_name(str(url or ""))
+
+
+@lru_cache(maxsize=65536)
+def _external_source_name(url: str) -> str:
     try:
-        parsed = urlparse(str(url or ""))
+        parsed = urlparse(url)
         scheme = parsed.scheme.lower()
         if scheme not in {"http", "https"} or parsed.username or parsed.password:
             return ""
@@ -404,6 +420,7 @@ def external_link_coverage(item: Mapping[str, Any]) -> int:
     return len(linked_sources(item))
 
 
+@lru_cache(maxsize=65536)
 def title_match_key(value: str) -> str:
     value = re.sub(r"\([^)]*\)", " ", value)
     tokens = normalize_search_text(value).split()

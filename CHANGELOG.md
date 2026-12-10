@@ -38,6 +38,12 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Cambiado
 
+- Cargar el catálogo, detectar duplicados, comprobar si una obra ya está y buscar son
+  más rápidos: el dominio recuerda el resultado de normalizar títulos y enlaces
+  (son funciones puras de un texto) y los campos de cada modelo. En un catálogo
+  sintético de 5250 fichas: carga JSON 3,9 s → 1,8 s, duplicados 2,5 s → 0,46 s,
+  membresía de 200 obras 7,7 s → 2,8 s y 65 búsquedas 79 s → 8,9 s. La búsqueda
+  devuelve lo mismo: Search Lab sigue con precisión de auto-match 1.000.
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
   móvil el panel ocupa la pantalla y mantiene visible la confirmación.
