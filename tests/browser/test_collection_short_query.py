@@ -144,9 +144,12 @@ class CollectionShortQueryTests(unittest.TestCase):
         self.assertEqual(self.external_requests, [])
         self.assertEqual(
             self.page.locator("#manualSearchStatus").text_content(),
-            "1 resultados · 1 en tu colección · por relevancia · fuentes externas desde 2 caracteres",
+            "1 resultados · 1 en tu colección · por relevancia"
+            " · fuentes externas desde 2 caracteres",
         )
-        self.assertNotIn("al menos 2 caracteres", self.page.locator("#searchContextText").text_content() or "")
+        self.assertNotIn(
+            "al menos 2 caracteres", self.page.locator("#searchContextText").text_content() or ""
+        )
 
     def test_one_letter_restored_from_the_url_searches_locally(self) -> None:
         self.search("M")
