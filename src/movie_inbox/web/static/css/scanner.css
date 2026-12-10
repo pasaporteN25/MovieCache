@@ -562,6 +562,9 @@
         .library-run-preview-row code { grid-column: 1 / -1; }
         .library-run-outcome { align-items: stretch; display: grid; }
         .library-run-outcome button { min-height: 44px; width: 100%; }
+        .scanner-queue-tools { min-width: 0; }
+        .scanner-queue-filters { flex-wrap: nowrap; min-width: 0; overflow-x: auto; padding: 3px; }
+        .scanner-queue-filters button { flex: 0 0 auto; min-height: 44px; width: auto; }
         .scanner-workbench { grid-template-columns: minmax(0, 1fr); min-height: 0; }
         .scanner-queue-panel { border-bottom: 1px solid var(--line); border-right: 0; }
         .scanner-queue { display: flex; max-height: none; overflow-x: auto; }
