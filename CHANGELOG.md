@@ -60,6 +60,11 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Corregido
 
+- En móvil y al ampliar la página, la cabecera se desplaza con el contenido, el menú
+  de cuenta se puede recorrer y la barra inferior deja espacio al foco. Administración
+  se ajusta a pantallas angostas y el Club muestra antes sus colecciones. La contratapa
+  tiene texto más legible, el editor amplía los blancos de puntaje y señala las pestañas
+  desplazables, y el acceso distingue mejor la marca de los formularios. [MW1.3]
 - La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
   un error al abrir una obra desde la revisión de coincidencias de búsqueda.
 

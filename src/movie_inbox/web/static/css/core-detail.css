@@ -620,7 +620,7 @@
         color: var(--back-cover-paper);
         display: grid;
         font-family: var(--font-label);
-        font-size: clamp(11px, 2.15cqw, 13px);
+        font-size: clamp(11px, 2.5cqw, 13px);
         gap: 2.1cqw;
         grid-template-columns: minmax(0, 1fr);
         grid-template-rows: repeat(5, auto);
@@ -654,7 +654,7 @@
       .vhs-back-cover dl { margin: 0; }
       .vhs-back-cover h3 {
         color: var(--back-cover-pink);
-        font-size: 0.86em;
+        font-size: max(var(--text-label), 0.86em);
         letter-spacing: 0.11em;
         margin-bottom: 0.55em;
         text-transform: uppercase;
@@ -666,7 +666,7 @@
       }
       .vhs-back-cover-heading > span {
         color: var(--back-cover-cyan);
-        font-size: 0.72em;
+        font-size: max(var(--text-label), 0.72em);
         letter-spacing: 0.14em;
         text-transform: uppercase;
       }
@@ -682,7 +682,7 @@
         overflow-wrap: anywhere;
         text-transform: uppercase;
       }
-      .vhs-back-cover-heading p { color: var(--back-cover-gold); font-size: 0.82em; }
+      .vhs-back-cover-heading p { color: var(--back-cover-gold); font-size: max(var(--text-label), 0.82em); }
       .vhs-back-cover-synopsis,
       .vhs-back-cover-credits,
       .vhs-back-cover-facts,
@@ -696,7 +696,7 @@
       .vhs-back-cover-synopsis p {
         color: var(--back-cover-paper);
         font-family: var(--font-body);
-        font-size: max(11px, 0.96em);
+        font-size: max(var(--text-meta), 1em);
         line-height: 1.48;
         padding-right: 0.35em;
       }
@@ -746,12 +746,12 @@
       .vhs-back-cover-media { min-height: 0; position: relative; }
       .vhs-back-cover-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; }
       [data-back-cover-image-state="loaded"] img { opacity: 1; }
-      .vhs-back-cover-frame figcaption { padding: 0.45em 0.65em; font-size: max(9px, 0.72em); line-height: 1.2; color: var(--back-cover-gold); border-top: 1px solid rgba(231, 189, 106, 0.25); text-align: left; }
+      .vhs-back-cover-frame figcaption { padding: 0.45em 0.65em; font-size: max(var(--text-label), 0.72em); line-height: 1.2; color: var(--back-cover-gold); border-top: 1px solid rgba(231, 189, 106, 0.25); text-align: left; }
       .vhs-back-cover-image-fallback { position: absolute; inset: 0; display: grid; place-items: center; padding: 0.7em; color: var(--back-cover-paper); font-size: max(10px, 0.8em); line-height: 1.35; }
       .vhs-back-cover-image-fallback[hidden] { display: none; }
       .vhs-back-cover-images-empty { border-block: 1px solid rgba(231, 189, 106, 0.35); padding: 1.4em 0; color: var(--back-cover-paper); }
-      .vhs-back-cover-images-empty > span { color: var(--back-cover-gold); font-size: 0.85em; text-transform: uppercase; }
-      .vhs-back-cover-images-empty p { margin-top: 0.6em; font-size: 0.9em; line-height: 1.5; }
+      .vhs-back-cover-images-empty > span { color: var(--back-cover-gold); font-size: max(var(--text-label), 0.85em); text-transform: uppercase; }
+      .vhs-back-cover-images-empty p { margin-top: 0.6em; font-size: max(var(--text-label), 0.9em); line-height: 1.5; }
       .vhs-back-cover-credits { grid-area: credits; }
       .vhs-back-cover-credits dl,
       .vhs-back-cover-facts dl,
@@ -789,7 +789,7 @@
         grid-template-columns: 1fr minmax(0, 2fr) auto;
         padding-top: 1.7cqw;
       }
-      .vhs-back-cover-footer p { color: #c8d7da; font-size: 0.64em; line-height: 1.35; }
+      .vhs-back-cover-footer p { color: #c8d7da; font-size: var(--text-label); line-height: 1.35; }
       .vhs-back-cover-footer > strong {
         border: 1px solid var(--back-cover-cyan);
         color: var(--back-cover-cyan);
