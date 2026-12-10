@@ -6,6 +6,7 @@ import base64
 import contextlib
 import io
 import os
+import shlex
 import socket
 import ssl
 import stat
@@ -112,8 +113,8 @@ class TlsInitTests(unittest.TestCase):
         digest.update(spki)
         self.assertEqual(pin, base64.b64encode(digest.finalize()).decode("ascii"))
         self.assertIn("--public-origin https://192.168.1.50:8765", output)
-        self.assertIn(f"--ssl-certfile {self.certfile.resolve()}", output)
-        self.assertIn(f"--ssl-keyfile {self.keyfile.resolve()}", output)
+        self.assertIn(f"--ssl-certfile {shlex.quote(str(self.certfile.resolve()))}", output)
+        self.assertIn(f"--ssl-keyfile {shlex.quote(str(self.keyfile.resolve()))}", output)
 
     @needs_cryptography
     def test_tls_handshake_verifies_against_the_certificate_and_pin(self) -> None:
@@ -128,14 +129,18 @@ class TlsInitTests(unittest.TestCase):
         self.addCleanup(listener.close)
         port = listener.getsockname()[1]
         failures: list[BaseException] = []
+        received: list[bytes] = []
 
         def serve_once() -> None:
             try:
                 connection, _ = listener.accept()
                 with server_context.wrap_socket(connection, server_side=True) as tls_socket:
-                    tls_socket.recv(1)
+                    received.append(tls_socket.recv(1))
             except (OSError, ssl.SSLError) as error:  # pragma: no cover - diagnostic
-                failures.append(error)
+                # Windows aborts the socket while closing once the client has hung up
+                # (WSAECONNABORTED); only an error before the byte arrived is a failure.
+                if not received:
+                    failures.append(error)
 
         thread = threading.Thread(target=serve_once, daemon=True)
         thread.start()
@@ -148,6 +153,7 @@ class TlsInitTests(unittest.TestCase):
         thread.join(timeout=5)
 
         self.assertEqual(failures, [])
+        self.assertEqual(received, [b"x"])
         assert peer is not None
         peer_pem = ssl.DER_cert_to_PEM_cert(peer)
         self.assertIn(f"SPKI pin:    {certificate_pin_from_pem(peer_pem)}", output)
