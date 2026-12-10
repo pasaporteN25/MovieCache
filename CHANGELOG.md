@@ -36,6 +36,18 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   bloqueado. Cada campo escrito queda registrado como dato de Wikidata. Un artículo
   que Wikipedia devuelve sin id no se vuelve a consultar hasta dentro de un mes.
 
+- Vista previa de un tema de FilmAffinity [IP7] (servidor; la tarjeta en Inicio llega
+  aparte). Pegar en el buscador una URL `movietopic.php?topic=ID` o `topics.php` ya no
+  se intenta resolver como obra: `/api/search` devuelve `link` con
+  `kind=filmaffinity_topic` (o `filmaffinity_topics_index`) y ningún resultado externo.
+  `GET /api/external/filmaffinity-topic?url=…&page=1..3` trae el tema de a 30 fichas
+  (hasta 90), con título, año, director, tipo, enlace a la ficha y «Ya la tenés» / «Te
+  falta» / «Revisar» calculados con `catalog_membership`, sin escribir nada. Un pedido
+  por página, guardado 15 minutos; un 429 o un desafío anti-bot abren el mismo
+  cooldown de FilmAffinity que usa la búsqueda. Si la página cambió de formato, fue
+  redirigida o es un desafío, responde un error con nombre en lugar de una lista vacía.
+  El nombre del tema nunca entra al matching.
+
 ### Cambiado
 
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección

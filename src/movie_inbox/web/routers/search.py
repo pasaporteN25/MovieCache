@@ -16,10 +16,22 @@ from movie_inbox.application.search_service import (
     rank_catalog_candidates,
     search_catalog_items,
 )
+from movie_inbox.application.topic_preview_service import (
+    TopicPreviewError,
+    filmaffinity_topics_index,
+    preview_filmaffinity_topic,
+)
 from movie_inbox.domain.catalog import normalize_item
+from movie_inbox.domain.filmaffinity_topics import KIND_TOPIC, filmaffinity_topic_link
 from movie_inbox.domain.identity import AuthenticatedIdentity
 from movie_inbox.domain.search import external_result_score, parse_search_query
-from movie_inbox.infrastructure.external_catalog import external_sources_snapshot
+from movie_inbox.infrastructure.external_catalog import (
+    external_sources_snapshot,
+    filmaffinity_topic_page,
+)
+from movie_inbox.infrastructure.external_catalog import (
+    filmaffinity_topics_index as load_filmaffinity_topics_index,
+)
 from movie_inbox.web.catalog_api import (
     enrich_selected_result,
     item_from_search_result,
@@ -64,7 +76,10 @@ def search(
     if catalog:
         _, _, rows = session_catalog_rows(request, identity)
         catalog_results = search_catalog_items(rows, q)
-    results = search_sources(q, source) if external else []
+    # [IP7] A FilmAffinity topic (or the topic index) is a listing, not a work:
+    # it is announced as such and never sent to the work resolvers.
+    topic_link = filmaffinity_topic_link(q)
+    results = search_sources(q, source) if external and topic_link is None else []
     intent = parse_search_query(q)
     for result in results:
         result["_search"] = {
@@ -99,9 +114,72 @@ def search(
                 for name, grouped in source_groups.items()
             },
             "results": results,
+            "link": _topic_link_payload(topic_link),
             "external": external_sources_snapshot(),
         }
     )
+
+
+TOPIC_PREVIEW_PATH = "/api/external/filmaffinity-topic"
+
+_TOPIC_ERROR_STATUS = {
+    "not_a_topic": 400,
+    "page_out_of_range": 400,
+    "rate_limited": 429,
+    "not_found": 404,
+    "challenge": 503,
+    "format_changed": 502,
+    "redirected": 502,
+    "unavailable": 502,
+}
+
+
+def _topic_link_payload(link: Any) -> dict[str, Any] | None:
+    if link is None:
+        return None
+    return {**link.to_dict(), "preview_path": TOPIC_PREVIEW_PATH}
+
+
+@router.get(TOPIC_PREVIEW_PATH, dependencies=[Depends(require_token)])
+def filmaffinity_topic_preview(
+    request: Request,
+    url: str = "",
+    page: int = 1,
+    identity: AuthenticatedIdentity = Depends(require_ready_identity),
+) -> JSONResponse:
+    """[IP7] A FilmAffinity topic, a page at a time, against the session catalogue.
+
+    Reads only: nothing is written to the catalogue or to collections.
+    """
+
+    link = filmaffinity_topic_link(url)
+    try:
+        if link is None:
+            raise TopicPreviewError("not_a_topic", "Ese enlace no es un tema de FilmAffinity.")
+        if link.kind == KIND_TOPIC:
+            _, _, rows = session_catalog_rows(request, identity)
+            payload = preview_filmaffinity_topic(link, page, filmaffinity_topic_page, rows)
+        else:
+            payload = filmaffinity_topics_index(link, load_filmaffinity_topics_index)
+    except TopicPreviewError as error:
+        headers = (
+            {"Retry-After": str(error.retry_after_seconds)}
+            if error.code == "rate_limited" and error.retry_after_seconds
+            else None
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "reason": error.code,
+                "message": error.message,
+                "retry_after_seconds": error.retry_after_seconds,
+                "link": _topic_link_payload(link),
+            },
+            status_code=_TOPIC_ERROR_STATUS.get(error.code, 502),
+            headers=headers,
+        )
+    payload["link"] = _topic_link_payload(link)
+    return JSONResponse(payload)
 
 
 @router.post("/api/search/catalog-candidates")
