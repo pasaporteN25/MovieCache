@@ -1,7 +1,10 @@
 """The review pass survives a reload and supports keyboard and touch-sized layouts."""
+
 from __future__ import annotations
 
 import unittest
+from typing import Any
+
 from tests.browser import test_ui_browser as fixture
 
 
@@ -18,17 +21,27 @@ class CharadesReviewTests(unittest.TestCase):
     tearDown = fixture.BrowserInterfaceTests.tearDown
 
     def test_keyboard_tap_undo_and_resume(self):
+        state: dict[str, Any] = {}
         for width in (1280, 390):
             with self.subTest(width=width):
                 self.page.set_viewport_size({"width": width, "height": 800})
-                works = [{"key": str(i), "title": f"Obra {i}", "year": "1990"} for i in range(1, 4)]
-                decisions = {}
+                state["works"] = [
+                    {"key": str(i), "title": f"Obra {i}", "year": "1990"} for i in range(1, 4)
+                ]
+                state["decisions"] = {}
 
                 def review(route):
-                    pending = [w for w in works if w["key"] not in decisions]
-                    route.fulfill(json={"pending": len(pending), "works": pending, "difficulties": ["facil", "medio", "medio_alto", "dificil"]})
+                    pending = [w for w in state["works"] if w["key"] not in state["decisions"]]
+                    route.fulfill(
+                        json={
+                            "pending": len(pending),
+                            "works": pending,
+                            "difficulties": ["facil", "medio", "medio_alto", "dificil"],
+                        }
+                    )
 
                 def save(route):
+                    decisions = state["decisions"]
                     body = route.request.post_data_json
                     if body["difficulty"]:
                         decisions[body["key"]] = body["difficulty"]
@@ -50,8 +63,10 @@ class CharadesReviewTests(unittest.TestCase):
                 self.page.get_by_text("Obra 3: Fácil. Guardado.").wait_for()
                 self.page.locator("#charadesUndo").click()
                 self.page.get_by_text("Se deshizo la asignación de Obra 3.").wait_for()
-                self.assertEqual(decisions, {"2": "medio"})
-                self.assertTrue(self.page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                self.assertEqual(state["decisions"], {"2": "medio"})
+                self.assertTrue(
+                    self.page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+                )
                 self.page.reload()
                 fixture.wait_for_app_ready(self.page)
                 self.page.locator("#systemMenu summary").click()
