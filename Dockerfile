@@ -12,7 +12,7 @@ WORKDIR /build
 COPY pyproject.toml README.md LICENSE ./
 COPY src/ ./src/
 
-RUN python -m pip wheel --wheel-dir /wheels .
+RUN python -m pip wheel --wheel-dir /wheels ".[tls]"
 
 
 FROM python:${PYTHON_VERSION}-slim-bookworm AS runtime
@@ -31,7 +31,7 @@ RUN groupadd --gid "${APP_GID}" movie-inbox \
 
 COPY --from=builder /wheels/ /wheels/
 
-RUN python -m pip install --no-index --find-links=/wheels movie-inbox \
+RUN python -m pip install --no-index --find-links=/wheels "movie-inbox[tls]" \
     && rm -rf /wheels \
     && install -d -o movie-inbox -g movie-inbox \
         /var/lib/movie-inbox /var/lib/movie-inbox/catalogs /var/lib/movie-inbox/image-cache \
@@ -45,8 +45,10 @@ WORKDIR /var/lib/movie-inbox
 
 EXPOSE 8765
 
+# Plain HTTP by default; HTTPS when compose sets MOVIE_INBOX_SSL_CERTFILE. The
+# certificate is self-signed, so the local probe does not verify it.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD ["python", "-c", "from urllib.request import urlopen; response = urlopen('http://127.0.0.1:8765/healthz', timeout=3); raise SystemExit(0 if response.status == 200 else 1)"]
+    CMD ["python", "-c", "import ssl\nfrom urllib.request import urlopen\nfor scheme in ('http', 'https'):\n    try:\n        response = urlopen(scheme + '://127.0.0.1:8765/healthz', timeout=2, context=ssl._create_unverified_context())\n    except Exception:\n        continue\n    raise SystemExit(0 if response.status == 200 else 1)\nraise SystemExit(1)"]
 
 ENTRYPOINT ["movie-inbox"]
 CMD ["--help"]

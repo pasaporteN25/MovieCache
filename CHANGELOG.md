@@ -35,6 +35,14 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   `movie-inbox identity resolve <catálogo>`. Nunca pisa un campo con valor ni uno
   bloqueado. Cada campo escrito queda registrado como dato de Wikidata. Un artículo
   que Wikipedia devuelve sin id no se vuelve a consultar hasta dentro de un mes.
+- HTTPS en la red de casa sin openssl [X14]: `movie-inbox tls init --ip 192.168.1.50`
+  emite el certificado autofirmado con la IP (y `--dns`, repetibles; `--localhost`
+  opcional) en el `subjectAltName`, la clave con permisos 600 desde su creación, sin pisar
+  archivos existentes salvo `--force`, e imprime el pin que verifica el teléfono y el
+  comando `serve` sugerido. Necesita el extra opcional `tls` (`cryptography`), que la
+  imagen de Docker ya instala. En Docker, `MOVIE_INBOX_SSL_CERTFILE` y
+  `MOVIE_INBOX_SSL_KEYFILE` en `.env` activan TLS sin editar `compose.yaml`; vacías, todo
+  sigue en HTTP. El `HEALTHCHECK` de la imagen acepta HTTP o HTTPS.
 
 ### Cambiado
 

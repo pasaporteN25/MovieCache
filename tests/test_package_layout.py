@@ -47,6 +47,7 @@ class PackageLayoutTests(unittest.TestCase):
                 "scan",
                 "search-lab",
                 "serve",
+                "tls",
             },
         )
 

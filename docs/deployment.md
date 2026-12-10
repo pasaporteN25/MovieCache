@@ -272,6 +272,40 @@ dirección**, así que si cambia deja de servir y el teléfono empieza a rechaza
 ### 2. Emitir el certificado, en el servidor
 
 ```bash
+movie-inbox tls init --ip 192.168.1.50 \
+  --certfile /var/lib/movie-inbox/tls/lan.crt \
+  --keyfile /var/lib/movie-inbox/tls/lan.key
+```
+
+Cambiá `192.168.1.50` por la IP reservada. El comando necesita el extra opcional `tls`
+(`pip install "movie-inbox[tls]"`, que trae `cryptography`); la imagen de Docker ya lo
+incluye. Si falta, lo dice y no escribe nada.
+
+Qué hace, para no tener que acordarse:
+
+- Pone la IP en el `subjectAltName`, que **no es opcional**: sin él, un cliente moderno
+  rechaza el certificado aunque el `CN` coincida. `--ip` y `--dns` se pueden repetir
+  (`--dns casa.local`); `--localhost` agrega `localhost` y `127.0.0.1`, para abrirlo
+  desde un navegador en el mismo servidor.
+- Crea la clave con permisos `600` desde el primer byte, y los dos archivos aparecen por
+  renombre atómico: una corrida interrumpida no deja media clave.
+- **No pisa** un certificado ni una clave que ya existan; para reemitir hay que pasar
+  `--force`.
+- Imprime el pin que va a verificar el teléfono (el mismo que deriva `serve`) y el
+  comando `serve` sugerido.
+
+Sin rutas, escribe `tls/lan.crt` y `tls/lan.key` en el directorio actual — en la imagen,
+`/var/lib/movie-inbox/tls/`.
+
+825 días (el valor por defecto de `--days`, y su máximo) es lo más que aceptan los
+clientes actuales para un certificado emitido a mano. Anotá la fecha que imprime: cuando
+venza hay que reemitir y **el pin cambia**, así que también hay que volver a aparear los
+teléfonos.
+
+<details>
+<summary>Alternativa sin el extra: openssl a mano</summary>
+
+```bash
 openssl req -x509 -newkey rsa:2048 -sha256 -days 825 -nodes \
   -keyout /var/lib/movie-inbox/tls/lan.key \
   -out /var/lib/movie-inbox/tls/lan.crt \
@@ -280,12 +314,10 @@ openssl req -x509 -newkey rsa:2048 -sha256 -days 825 -nodes \
 chmod 600 /var/lib/movie-inbox/tls/lan.key
 ```
 
-Cambiá `192.168.1.50` por la IP reservada, en los dos lugares. El `subjectAltName` **no es
-opcional**: sin él, un cliente moderno rechaza el certificado aunque el `CN` coincida.
+La IP va en los dos lugares. Entre que openssl crea la clave y el `chmod`, queda con los
+permisos que dé el `umask`. El pin se ve con `movie-inbox pairing-pin lan.crt`.
 
-825 días es el máximo que aceptan los clientes actuales para un certificado emitido a mano.
-Anotá la fecha: cuando venza hay que reemitir y **el pin cambia**, así que también hay que
-volver a aparear los teléfonos.
+</details>
 
 ### 3. Servir
 
@@ -300,13 +332,26 @@ movie-inbox serve /var/lib/movie-inbox/movie-inbox.db \
 `--public-origin` tiene que coincidir **exacto** con lo que el teléfono va a escribir,
 incluido el puerto: de ahí sale el origen que viaja en el QR.
 
-En Docker, montá los dos archivos, agregá los dos argumentos al `command` y publicá el
+En Docker no hace falta tocar el `command` de `compose.yaml`. Emití el certificado dentro
+del volumen de datos:
+
+```bash
+docker compose run --rm movie-inbox tls init --ip 192.168.1.50
+```
+
+y completá en `.env` las dos rutas (son rutas **dentro del contenedor**), publicando el
 puerto en toda la red en vez de sólo en loopback:
 
 ```dotenv
+MOVIE_INBOX_SSL_CERTFILE=/var/lib/movie-inbox/tls/lan.crt
+MOVIE_INBOX_SSL_KEYFILE=/var/lib/movie-inbox/tls/lan.key
 MOVIE_INBOX_BIND_ADDRESS=0.0.0.0
 MOVIE_INBOX_PUBLIC_ORIGIN=https://192.168.1.50:8765
 ```
+
+Vacías (el valor por defecto) el servicio sigue en HTTP plano, como siempre. El
+`HEALTHCHECK` de la imagen prueba HTTP y, si no responde, HTTPS sin verificar el
+certificado, así que el contenedor sigue figurando sano con TLS activo.
 
 ### 4. El pin del certificado se calcula solo
 
