@@ -105,6 +105,17 @@ class ImageService:
     def configured(self) -> bool:
         return self.source is not None
 
+    def replace_source(self, source: ImageSource | None) -> None:
+        """[X13] Swap the TMDb source after its key changed, without a restart.
+
+        The "TMDb has nothing more" memory is dropped with it: it was learned
+        with another key, or with none.
+        """
+
+        with self._guard:
+            self.source = source
+            self._negative.clear()
+
     # -- one work -----------------------------------------------------------
 
     def candidates(self, item: Mapping[str, Any]) -> dict[str, Any]:

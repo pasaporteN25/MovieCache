@@ -87,6 +87,12 @@ contenedor desactiva TMDb. Los datos que TMDb aporte desde [F5.2] conservaran pr
 no se borraran silenciosamente al desactivar la fuente: la retirada sera una operacion
 explicita para no destruir correcciones o campos bloqueados del usuario.
 
+Como alternativa, el owner puede cargar el token desde el panel de administración [X13]:
+queda en `external-api-keys.json` dentro del volumen de datos, fuera de `instance.db` y
+fuera de los backups (ver [deployment.md](deployment.md#claves-de-api-cargadas-desde-el-panel-x13)).
+Si este secret está montado, el panel lo muestra como administrado por el servidor y no
+deja pisarlo.
+
 ## Respaldo offline de anime opcional
 
 El snapshot no forma parte de la imagen y Movie Inbox no lo descarga. El owner puede

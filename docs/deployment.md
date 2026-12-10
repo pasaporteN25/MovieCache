@@ -105,6 +105,28 @@ El proxy de imagenes acepta solamente los hosts conocidos de Wikimedia, IMDb y F
 
 `--forwarded-allow-ips` nunca debe configurarse con `*` si Uvicorn acepta conexiones que no provienen exclusivamente del proxy. Con Nginx local alcanza `127.0.0.1`.
 
+## Claves de API cargadas desde el panel [X13]
+
+El owner puede cargar el token de TMDb desde el panel de administración en vez de usar
+`--tmdb-read-access-token-file`. La clave se guarda en
+`external-api-keys.json`, **junto a `instance.db` pero fuera de ella** (en el ejemplo,
+`/var/lib/movie-inbox/external-api-keys.json`; en Docker, dentro del volumen
+`movie-inbox-data`). El archivo se crea con permisos `0600` y se reemplaza de forma
+atómica; la app la usa en el momento, sin reiniciar. La API nunca devuelve el valor:
+sólo los últimos cuatro caracteres.
+
+- **El backup no la lleva**: `movie-inbox backup create` omite ese archivo a propósito, y
+  copiar `instance.db` tampoco la arrastra. Después de restaurar en otra máquina hay que
+  volver a cargarla.
+- **La del servidor manda**: si la clave llega por `--tmdb-read-access-token-file` o
+  `MOVIE_INBOX_TMDB_READ_ACCESS_TOKEN_FILE` (el secret de Docker), el panel la muestra
+  como administrada por el servidor y no deja pisarla ni borrarla.
+- **Guardarla exige un canal privado**: HTTPS (terminado por el proceso o por un proxy
+  incluido en `--forwarded-allow-ips`) o una conexión directa desde la misma máquina por
+  loopback. Un pedido reenviado por un proxy sobre HTTP plano se rechaza aunque el proxy
+  esté en la misma máquina. Con Docker sin HTTPS el navegador llega desde la red del
+  contenedor y no cuenta como loopback: ahí se usa el secret o se activa HTTPS.
+
 ## systemd
 
 La plantilla [movie-inbox.service.example](../deploy/movie-inbox.service.example) ejecuta el servicio con un usuario sin privilegios, reinicio ante fallos y acceso de escritura limitado a `/var/lib/movie-inbox`.
