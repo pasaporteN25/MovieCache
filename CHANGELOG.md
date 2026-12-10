@@ -4,6 +4,11 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ## [Sin publicar]
 
+- Inicio muestra antes la videoteca en el celular y ubica el póster por encima de las
+  acciones de la sección seleccionada. Los resultados externos sin portada muestran
+  una placa con la inicial del título y el botón «Reintentar» se alinea con el aviso
+  de error. [MW1.2]
+
 - Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
 
 ### Antes de actualizar

@@ -22,6 +22,8 @@
 .hs-note { flex-basis: 100%; font-size: 0.8rem; color: var(--text-danger-soft); }
 .hs-thumb { flex: 0 0 auto; width: 32px; height: 48px; object-fit: cover; border-radius: var(--radius-control); background: var(--surface-deep); }
 .hs-thumb-empty { display: inline-block; border: 1px solid var(--line); }
+.hs-external .hs-thumb-empty[data-initial] { display: grid; place-items: center; box-sizing: border-box; border-color: var(--gold); color: var(--text-gold-soft); font: 600 20px/1 var(--font-home-signage); text-transform: uppercase; background: linear-gradient(145deg, #24383b, #071319); }
+.hs-external .hs-thumb-empty[data-initial]::before { content: attr(data-initial); }
 .hs-state { flex: 0 0 auto; font-family: var(--font-label); font-size: 0.75rem; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: var(--radius-control); color: var(--text-soft); white-space: nowrap; }
 .hs-state-missing { color: var(--on-accent); background: var(--teal); border-color: var(--teal); font-weight: 700; }
 .hs-state-review { color: var(--text-gold-soft); border-color: var(--gold); }
