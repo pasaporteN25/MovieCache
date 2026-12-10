@@ -92,7 +92,7 @@ from movie_inbox.web.assets import (
     render_password_change_html,
     static_asset,
 )
-from movie_inbox.web.catalog_api import catalog_service, load_items
+from movie_inbox.web.catalog_api import catalog_service, load_items, search_sources
 from movie_inbox.web.config import ViewerConfig
 from movie_inbox.web.dependencies import (
     AUTH_SESSION_COOKIE,
@@ -389,6 +389,9 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.state.identity_attempts = identity_attempts
     app.state.identity_article_ids = fetch_wikidata_ids_for_articles
     app.state.identity_release_years = fetch_wikidata_release_years
+    # [X12 C3] The reference search inside a curation case asks the same
+    # sources `/api/search` does; tests replace it to stay off the network.
+    app.state.curation_reference_search = search_sources
     app.state.image_warmer = image_warmer
     app.state.tmdb_retirement_service = tmdb_retirement_service
     app.state.streaming_service = streaming_service

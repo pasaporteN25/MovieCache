@@ -10,10 +10,20 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from movie_inbox.application.curation_history import CurationHistoryError
-from movie_inbox.application.curation_workflow import CurationWorkflowError, RemovalObserver
+from movie_inbox.application.curation_reference_service import (
+    CurationReferenceError,
+    CurationReferenceService,
+)
+from movie_inbox.application.curation_workflow import (
+    CurationItemNotFound,
+    CurationWorkflowError,
+    RemovalObserver,
+)
 from movie_inbox.application.identity_resolution_service import IdentityResolutionService
 from movie_inbox.application.repository import CatalogRepositoryError
+from movie_inbox.domain.curation import curation_item_reference
 from movie_inbox.domain.merge_review import MergeReviewError
+from movie_inbox.infrastructure.external_catalog import external_sources_snapshot
 from movie_inbox.web.catalog_api import build_curation_payload, catalog_service, load_items
 from movie_inbox.web.dependencies import (
     SessionCatalog,
@@ -80,6 +90,53 @@ def resolve_identities(
     """One batch of fifty. The page calls again while `pending` keeps falling."""
 
     return JSONResponse(_identity_service(request).resolve_batch().to_dict())
+
+
+@router.post("/api/curation/reference")
+def curation_reference(
+    request: Request,
+    body: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[X12 C3] Search an external reference for a case, without leaving it.
+
+    Read-only: it answers what each result says about each member and never
+    writes, decides or joins. Applying a result goes through compare/merge.
+    """
+
+    try:
+        identity = require_ready_identity(request)
+        _, _, rows = session_catalog_rows(request, identity)
+        members = _reference_members(rows, body.get("members"))
+        service = CurationReferenceService(request.app.state.curation_reference_search)
+        payload = service.search_case(
+            members,
+            query=str(body.get("query") or ""),
+            source=str(body.get("source") or ""),
+        )
+        payload["external"] = external_sources_snapshot()
+        return JSONResponse(payload)
+    except (CurationReferenceError, CurationWorkflowError, CatalogRepositoryError) as error:
+        return curation_application_error_response(error)
+
+
+def _reference_members(rows: list[dict[str, Any]], raw_members: Any) -> list[dict[str, Any]]:
+    if not isinstance(raw_members, list) or not raw_members:
+        raise CurationReferenceError("Missing case members")
+    if len(raw_members) > 50:
+        raise CurationReferenceError("A reference search needs between 1 and 50 members")
+    by_reference = {curation_item_reference(row): row for row in rows}
+    members: list[dict[str, Any]] = []
+    for raw in raw_members:
+        if not isinstance(raw, dict):
+            raise CurationReferenceError("Missing catalog reference")
+        reference = str(raw.get("ref") or "").strip() or curation_item_reference(
+            {"id": raw.get("id"), "_source_file": raw.get("source_file")}
+        )
+        row = by_reference.get(reference)
+        if row is None:
+            raise CurationItemNotFound("Catalog entry no longer exists")
+        members.append(row)
+    return members
 
 
 @router.get("/api/curation/history", dependencies=[Depends(require_token)])

@@ -35,6 +35,13 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   `movie-inbox identity resolve <catálogo>`. Nunca pisa un campo con valor ni uno
   bloqueado. Cada campo escrito queda registrado como dato de Wikidata. Un artículo
   que Wikipedia devuelve sin id no se vuelve a consultar hasta dentro de un mes.
+- Curaduría puede buscar una referencia externa sin salir del caso [X12.C3]:
+  `POST /api/curation/reference` busca en las fuentes externas por el título y año del
+  caso (o por lo que se escriba) y dice, para cada resultado y cada ficha del caso, si es
+  la misma obra, quizás, otra obra o nada, con la misma regla de identidad del resto de
+  la app. Es sólo evidencia: no escribe, no decide y no une nada; aplicar una referencia
+  sigue pasando por el comparador. Por ahora es contrato de servidor: la pantalla llega
+  con el frente visual.
 
 ### Cambiado
 
