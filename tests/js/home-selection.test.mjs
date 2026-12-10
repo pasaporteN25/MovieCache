@@ -20,6 +20,7 @@ async function setup(overrides = {}) {
   const context = vm.createContext({document,window,requestAnimationFrame(){},CSS:{escape:String},console});
   const home = new vm.SourceTextModule(source,{context});
   const values = {
+    librarySound: { play() {} },
     fields, displayTitle:item=>item?.title || '', escapeHtml:String, escapeAttr:String,
     firstListValue:value=>Array.isArray(value) ? value[0] : value || '',
     listText:value=>Array.isArray(value) ? value.join(', ') : value || '',
