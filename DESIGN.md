@@ -484,6 +484,15 @@ anuncia el avance. Volver desde una ficha conserva la cantidad y la posición. F
 cyan, placeholders honestos, contraste legible y ausencia de desbordamiento horizontal
 son obligatorios. La página puede crecer verticalmente sin comprimir las portadas.
 
+### Club, Bandeja y Administración — decisión del owner del 2026-12-10
+
+Las tres superficies usan el material petróleo, las placas Oswald y la tinta cálida
+del mostrador U10. Club lleva sus portadas y mosaicos a estantes con cantos de latón.
+En Bandeja y Administración el material enmarca la tarea. Los fondos opacos sostienen
+la lectura de colas, métricas y formularios, con Barlow Condensed para encabezados e
+IBM Plex Mono para datos y rótulos. Cyan marca foco y selección. Los colores de
+alcance, confirmación, advertencia y error conservan su función.
+
 La base anterior a las excepciones Home/U10 usa un contenedor de hasta 1500px, con márgenes laterales generosos en escritorio y compactos en móvil. La búsqueda se organiza como una consola horizontal; las grillas heredadas usan cajas con proporción 2:3 y separación flexible.
 
 La densidad cambia en 1100px, 860px, 640px y 440px. A partir de 640px la cabecera se apila, el spotlight adopta una proporción más alta, su selector de recomendaciones se desplaza horizontalmente, la colección mantiene dos columnas y la ficha ocupa el viewport completo. Los objetos de formato fijo deben conservar proporciones y tracks estables para que títulos, badges y estados no desplacen la composición.
