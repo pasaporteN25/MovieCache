@@ -27,6 +27,34 @@ class CollectionItemNotFound(ValueError):
     """Raised when a requested collection item does not exist."""
 
 
+class CollectionNotPublishable(ValueError):
+    """Raised when a collection cannot be published or withdrawn by this user."""
+
+
+class DevicesAndCharadesForbidden(ValueError):
+    """Only the instance owner decides what feeds Charades and the device API."""
+
+
+class DevicesAndCharadesNotToggleable(ValueError):
+    """Only person and FilmAffinity topic collections have that switch."""
+
+
+class OriginAcknowledgementRequired(ValueError):
+    """[IP8] Publishing a topic collection needs the owner to accept its origin."""
+
+    def __init__(self, notice: str) -> None:
+        super().__init__("Publishing this collection requires acknowledging its origin")
+        self.notice = notice
+
+
+TOPIC_PUBLISH_NOTICE = (
+    "Esta colección es una selección de un tema de FilmAffinity. Al publicarla, "
+    "los miembros del Club verán el título, el año y el enlace a FilmAffinity de "
+    "cada obra, y la descripción con su origen. No se publican rutas, archivos, "
+    "notas ni disponibilidad."
+)
+
+
 class CollectionService:
     def __init__(self, repository: CollectionRepository) -> None:
         self.repository = repository
@@ -42,6 +70,47 @@ class CollectionService:
             for collection in self.repository.list_accessible(user_id)
             if collection.followed
         ]
+
+    def device_collections(self, user_id: str) -> list[CuratedCollection]:
+        """The followed collections Charades and the device API may read.
+
+        [IP6/IP8] Person and topic collections only once the owner lets them
+        in (`feeds_devices_and_charades`); every other followed collection
+        always. A collection left out is absent, not empty: the phone stops
+        seeing it and its id answers 404.
+        """
+
+        return [
+            collection
+            for collection in self.followed_collections(user_id)
+            if collection.feeds_devices_and_charades
+        ]
+
+    def set_devices_and_charades(
+        self, user_id: str, collection_id: str, enabled: bool, *, is_owner: bool
+    ) -> dict[str, Any]:
+        """[IP6/IP8] The owner lets a person or topic collection into Charades
+        and the device API, or takes it out again (owner's decision of
+        2026-12-10, question 5)."""
+
+        collection = self._require_collection(user_id, collection_id)
+        if not is_owner:
+            raise DevicesAndCharadesForbidden("Only the owner decides this")
+        if not collection.toggles_devices_and_charades:
+            raise DevicesAndCharadesNotToggleable(
+                "Only person and topic collections can be switched"
+            )
+        changed = self.repository.set_devices_and_charades(collection.id, enabled)
+        updated = self._require_collection(user_id, collection_id)
+        return {
+            "ok": True,
+            "reason": "included" if enabled else "excluded",
+            "changed": changed,
+            "collection": {
+                **self._summary(updated),
+                "publishable": self._publishable(updated, user_id),
+            },
+        }
 
     def collection_detail(
         self,
@@ -68,9 +137,49 @@ class CollectionService:
         summary = self._summary(collection)
         return {
             **summary,
+            "publishable": self._publishable(collection, user_id),
             "counts": {**counts, "upstream_missing": summary["counts"]["upstream_missing"]},
             "items": rows,
         }
+
+    def set_visibility(
+        self,
+        user_id: str,
+        collection_id: str,
+        visibility: str,
+        *,
+        is_owner: bool,
+        acknowledge_origin: bool,
+    ) -> dict[str, Any]:
+        """[IP8] Publish a FilmAffinity topic collection in the Club, or withdraw it.
+
+        Imported topic collections start private. Publishing one is an explicit
+        act of the instance owner, who first reads where it came from
+        (`TOPIC_PUBLISH_NOTICE`) and says so (`acknowledge_origin`). Withdrawing
+        it needs no such step. Nothing else is publishable from here.
+        """
+
+        if visibility not in {"private", "published"}:
+            raise ValueError("Visibility must be private or published")
+        collection = self._require_collection(user_id, collection_id)
+        if not is_owner or not self._publishable(collection, user_id):
+            raise CollectionNotPublishable("This collection cannot be published from here")
+        if visibility == "published" and not acknowledge_origin:
+            raise OriginAcknowledgementRequired(TOPIC_PUBLISH_NOTICE)
+        changed = collection.visibility != visibility and self.repository.set_owned_visibility(
+            user_id, collection.id, visibility
+        )
+        updated = self._require_collection(user_id, collection_id)
+        return {
+            "ok": True,
+            "reason": "published" if visibility == "published" else "withdrawn",
+            "changed": changed,
+            "collection": {**self._summary(updated), "publishable": True},
+        }
+
+    @staticmethod
+    def _publishable(collection: CuratedCollection, user_id: str) -> bool:
+        return collection.owner_user_id == user_id and collection.is_filmaffinity_topic
 
     def set_following(
         self,
@@ -208,6 +317,9 @@ def collection_summary(collection: CuratedCollection) -> dict[str, Any]:
         "created_at": collection.created_at,
         "updated_at": collection.updated_at,
         "followed": collection.followed,
+        # [IP6/IP8] False for a person or topic collection until the owner
+        # lets it into Charades and the device API; always true otherwise.
+        "feeds_devices_and_charades": collection.feeds_devices_and_charades,
         "owner": None
         if collection.kind == "person"
         else {

@@ -425,13 +425,12 @@ def create_app(config: ViewerConfig) -> FastAPI:
     def charades_collections(identity: AuthenticatedIdentity) -> list[dict[str, Any]]:
         # Following a collection does not copy its works, so they are read from
         # the collection store rather than found in the personal catalogue.
-        # [IP6] A person's filmography stays out: following an actor with two
-        # hundred films would reshape the deck and its fingerprint (owner
-        # default, question 5 of the 2026-10-21 analysis).
+        # [IP6/IP8] Person and topic collections stay out unless the owner
+        # lets them in: following an actor with two hundred films would
+        # reshape the deck and its fingerprint (owner's decision of
+        # 2026-12-10, question 5).
         rows: list[dict[str, Any]] = []
-        for collection in collection_service.followed_collections(identity.user.id):
-            if collection.kind == "person":
-                continue
+        for collection in collection_service.device_collections(identity.user.id):
             rows.extend(dict(entry.item) for entry in collection.items)
         return rows
 

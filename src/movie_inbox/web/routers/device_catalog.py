@@ -216,8 +216,11 @@ def list_followed_collections(
 ) -> JSONResponse:
     """Collections this account follows ([A2.6], first step).
 
-    Only followed ones. A device replica is meant to hold what its owner reads,
-    not to become a directory of everything the instance can see.
+    Only followed ones, and of those a person or topic collection only when
+    the owner let it into the device API ([IP6/IP8]): until then, or after
+    the owner takes it out again, it is simply not listed. A device replica is
+    meant to hold what its owner reads, not to become a directory of
+    everything the instance can see.
 
     Items are left out here on purpose: a collection can be long, and a summary
     that grows without bound is the kind of endpoint that works until someone
@@ -225,7 +228,7 @@ def list_followed_collections(
     """
 
     try:
-        collections = request.app.state.collection_service.followed_collections(identity.user.id)
+        collections = request.app.state.collection_service.device_collections(identity.user.id)
     except (LibraryRepositoryError, IdentityRepositoryError) as error:
         raise _catalog_error(error) from error
     secret = sync_secret(request)
@@ -266,7 +269,7 @@ def collection_items(
     """
 
     try:
-        collections = request.app.state.collection_service.followed_collections(identity.user.id)
+        collections = request.app.state.collection_service.device_collections(identity.user.id)
     except (LibraryRepositoryError, IdentityRepositoryError) as error:
         raise _catalog_error(error) from error
     secret = sync_secret(request)
@@ -281,8 +284,9 @@ def collection_items(
         None,
     )
     if found is None:
-        # Also the answer when the account stopped following it, which is the
-        # honest one: it is no longer a collection this device may read.
+        # Also the answer when the account stopped following it, or when the
+        # owner kept a person or topic collection out of the device API
+        # ([IP6/IP8]): it is no longer a collection this device may read.
         raise DeviceApiRequestError("collection_not_found", 404)
     entries = [
         {

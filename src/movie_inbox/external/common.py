@@ -173,6 +173,22 @@ def fetch_text(
     timeout: float = 8,
     headers: Mapping[str, str] | None = None,
 ) -> str:
+    text, _ = fetch_text_and_final_url(url, accept=accept, timeout=timeout, headers=headers)
+    return text
+
+
+def fetch_text_and_final_url(
+    url: str,
+    accept: str = "text/html,application/xhtml+xml",
+    timeout: float = 8,
+    headers: Mapping[str, str] | None = None,
+) -> tuple[str, str]:
+    """`fetch_text`, plus the address the response came from after redirects.
+
+    `urlopen` follows a 303 on its own; a caller that has to tell "the page I
+    asked for" from "wherever the site sent me" ([IP7]) compares the two.
+    """
+
     request_headers = {
         "User-Agent": user_agent_for(url),
         "Accept": accept,
@@ -191,7 +207,8 @@ def fetch_text(
     with opened as response:
         charset = response.headers.get_content_charset() or "utf-8"
         text: str = response.read(800_000).decode(charset, errors="replace")
-        return text
+        final_url = str(response.geturl() or url) if hasattr(response, "geturl") else url
+        return text, final_url
 
 
 def object_dict(value: Any) -> dict[str, Any]:

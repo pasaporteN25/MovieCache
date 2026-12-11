@@ -30,7 +30,7 @@ from movie_inbox.domain.identity import (
 )
 from movie_inbox.domain.privacy import ItemPrivacyOverride, PrivacyPreferences
 
-INSTANCE_SCHEMA_VERSION = 27
+INSTANCE_SCHEMA_VERSION = 28
 INSTANCE_SCHEMA_V1 = """
 CREATE TABLE instance_migrations (
     version INTEGER PRIMARY KEY,
@@ -636,6 +636,14 @@ ALTER TABLE curated_collection_items ADD COLUMN upstream_missing_since
     TEXT NOT NULL DEFAULT '';
 """
 
+# [IP6/IP8] Whether the owner let a person or topic collection into Charades and
+# the device API. 0 for every existing row, which is the owner's default for
+# those kinds; other collections ignore the column and always feed both.
+INSTANCE_SCHEMA_V28 = """
+ALTER TABLE curated_collections ADD COLUMN feeds_devices_and_charades
+    INTEGER NOT NULL DEFAULT 0 CHECK (feeds_devices_and_charades IN (0, 1));
+"""
+
 INSTANCE_MIGRATIONS = {
     2: ("privacy preferences and reversible member archives", INSTANCE_SCHEMA_V2),
     3: ("curated collections and local follows", INSTANCE_SCHEMA_V3),
@@ -663,6 +671,7 @@ INSTANCE_MIGRATIONS = {
     25: ("wikipedia articles without a wikidata id", INSTANCE_SCHEMA_V25),
     26: ("web sessions handed off from a device die with it", INSTANCE_SCHEMA_V26),
     27: ("people and their filmographies as club collections", INSTANCE_SCHEMA_V27),
+    28: ("person and topic lists feed devices and charades on request", INSTANCE_SCHEMA_V28),
 }
 
 

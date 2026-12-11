@@ -478,8 +478,8 @@ class PeopleSchemaTests(unittest.TestCase):
                 columns = {
                     row[1] for row in connection.execute("PRAGMA table_info(curated_collections)")
                 }
-            self.assertEqual(version, 27)
-            self.assertEqual(INSTANCE_SCHEMA_VERSION, 27)
+            self.assertEqual(version, INSTANCE_SCHEMA_VERSION)
+            self.assertGreaterEqual(INSTANCE_SCHEMA_VERSION, 27)
             self.assertTrue({"people", "person_aliases", "person_identity_cases"} <= tables)
             self.assertTrue({"derived_person_id", "derived_person_role"} <= columns)
             service = CollectionService(collections)

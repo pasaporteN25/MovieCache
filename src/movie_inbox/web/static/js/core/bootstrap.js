@@ -15,7 +15,7 @@ import { addStreamingRegion, handleStreamingAction, loadStreamingConfiguration, 
 import { initializeCollectionFilterPanel, addCollectionFilterSelection, applyCollectionYearRange, changeCollectionMode, changeRandomScope, clearFilter, clearFilters, downloadCatalogExport, randomizeView, render, renderDatabaseMenu, resetViewOrder, setCatalogVisibleCount, setRandomOrder, showMoreCatalogItems, syncCollectionRoute, toggleCatalog, toggleCollectionFilter, toggleWatched } from "../surfaces/catalog-grid.js";
 import { addSearchResult, cancelExternalSearch, clearManualSearch, closeDescriptionDialog, dismissDuplicateReview, forceAddSearchResult, nextWikiReview, openSearchDescription, prepareManualMerge, previousWikiReview, renderManualResults, restoreDescriptionFocus, retryExternalSource, runSearch, showMoreCatalogResults, showMoreManualResults } from "../surfaces/catalog-search.js";
 import { clearMergeSelection, mergeItems, mergeSelected, toggleMergeSelection } from "../surfaces/merge-selection.js";
-import { addCollectionItems, addMissingCollectionItems, addSelectedCollectionItems, changeClubMode, changeCollectionSelection, closeCollectionDetail, closeSharedDetail, loadClub, openCollection, openSharedDetail, selectClubCatalog, showMoreClubItems, toggleCollectionFollow, toggleMissingCollectionSelection } from "../surfaces/club.js";
+import { addCollectionItems, addMissingCollectionItems, addSelectedCollectionItems, changeClubMode, changeCollectionSelection, closeCollectionDetail, closeSharedDetail, loadClub, openCollection, openSharedDetail, selectClubCatalog, showMoreClubItems, toggleCollectionDevices, toggleCollectionFollow, toggleCollectionPublished, toggleMissingCollectionSelection } from "../surfaces/club.js";
 import { activateHomeSection, activateHomeShelf, addHomeCollectionItem, focusHomeSearch, getHomePlaybackState, goToHomeCollection, handleHomeFurnitureWheel, handleHomeResize, moveHomeCategorySelector, moveHomeFurniture, moveHomeShelf, moveHomeShelfBay, openHomeCollectionDetail, refreshEditorialHome, returnHomeProgramming, scrollHomeFurniture, selectHomeCategory, selectHomeShelfEntry, syncHomeFurnitureControls } from "../surfaces/home.js";
 import { isTextEntryTarget } from "../surfaces/home-search.js";
 import { drawHomeRandom, includeUnavailableInHomeRandom, syncHomeRandomScope } from "../surfaces/home-random.js";
@@ -240,6 +240,8 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.clubLoadMore.addEventListener("click", showMoreClubItems);
       fields.backToCollections.addEventListener("click", closeCollectionDetail);
       fields.collectionFollowButton.addEventListener("click", toggleCollectionFollow);
+      fields.collectionPublishButton.addEventListener("click", toggleCollectionPublished);
+      fields.collectionDevicesButton.addEventListener("click", toggleCollectionDevices);
       fields.selectMissingCollectionItems.addEventListener("change", toggleMissingCollectionSelection);
       fields.collectionItems.addEventListener("change", changeCollectionSelection);
       fields.addCollectionSelection.addEventListener("click", addSelectedCollectionItems);

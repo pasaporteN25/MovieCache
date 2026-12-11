@@ -2,7 +2,8 @@
 
 Cierre: dejar de seguir no toca el catálogo, `en_catalogo` ni las copias
 (casos a–d del §5 del análisis); `kind`/`person` en el OpenAPI y en
-`/api/v1/collections`; Charadas excluye personas; el backup incluye `people`.
+`/api/v1/collections`; Charadas y `/api/v1` excluyen personas salvo que el owner
+las incluya (ver test_collection_devices_and_charades); el backup incluye `people`.
 """
 
 from __future__ import annotations
@@ -122,6 +123,15 @@ class PersonCollectionRemovalTests(PeopleApiCase):
         )
         self.assertEqual(session.status_code, 201, session.content)
         bearer = {"Authorization": f"Bearer {session.json()['access_token']}"}
+        # Off by default (owner's decision of 2026-12-10, question 5).
+        listed = self.member.get("/api/v1/collections", headers=bearer).json()["collections"]
+        self.assertEqual(listed, [])
+        switched = self.post(
+            self.owner,
+            f"/api/collections/{self.collection_id}/devices-and-charades",
+            {"enabled": True},
+        )
+        self.assertEqual(switched.status_code, 200, switched.content)
 
         (summary,) = self.member.get("/api/v1/collections", headers=bearer).json()["collections"]
 
@@ -143,7 +153,7 @@ class PersonCollectionRemovalTests(PeopleApiCase):
         )
         self.assertEqual(self.member.get(items_path, headers=bearer).status_code, 404)
 
-    def test_charades_ignores_person_collections(self) -> None:
+    def test_charades_ignores_person_collections_by_default(self) -> None:
         self.post(
             self.member, f"/api/collections/{self.collection_id}/follow", {"following": False}
         )

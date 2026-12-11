@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from movie_inbox.domain.catalog import normalize_item
+from movie_inbox.domain.filmaffinity_topics import KIND_TOPIC, filmaffinity_topic_link
 from movie_inbox.domain.normalization import normalize_search_text
 from movie_inbox.domain.people import PERSON_ROLES, Person
 from movie_inbox.domain.privacy import SHARED_CATALOG_FIELDS
@@ -67,6 +68,10 @@ class CuratedCollection:
     derived_person_id: str = ""
     derived_person_role: str = ""
     person: Person | None = None
+    # [IP6/IP8] What the owner chose for a person or topic collection: whether it
+    # feeds Charades and the device API. Read only through
+    # `feeds_devices_and_charades`; stored as 0 for every other kind and ignored.
+    devices_and_charades_enabled: bool = False
 
     def __post_init__(self) -> None:
         if self.visibility not in COLLECTION_VISIBILITIES:
@@ -89,6 +94,31 @@ class CuratedCollection:
         if self.derived_library_id:
             return "library"
         return "curated"
+
+    @property
+    def is_filmaffinity_topic(self) -> bool:
+        """[IP8] An owner's collection imported from a FilmAffinity topic."""
+
+        if self.built_in or self.derived_library_id or self.derived_person_id:
+            return False
+        if self.source_kind != "import":
+            return False
+        link = filmaffinity_topic_link(self.source_url)
+        return link is not None and link.kind == KIND_TOPIC
+
+    @property
+    def toggles_devices_and_charades(self) -> bool:
+        """[IP6/IP8] Person and topic collections stay out of Charades and the
+        device API unless the owner lets them in (owner's decision of
+        2026-12-10, question 5). Any other collection always feeds both."""
+
+        return self.kind == "person" or self.is_filmaffinity_topic
+
+    @property
+    def feeds_devices_and_charades(self) -> bool:
+        if self.toggles_devices_and_charades:
+            return self.devices_and_charades_enabled
+        return True
 
 
 def normalize_collection_item(value: Mapping[str, Any]) -> dict[str, Any]:
