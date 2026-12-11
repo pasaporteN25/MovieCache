@@ -10,7 +10,7 @@ const searchSource = await readFile(new URL('surfaces/home-search.js', base), 'u
 const recentSource = await readFile(new URL('core/recent-searches.js', base), 'utf8');
 
 async function loadModules(fetchImpl) {
-  const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout, console, globalThis: {} });
+  const context = vm.createContext({ URL, URLSearchParams, AbortController, setTimeout, clearTimeout, setInterval, clearInterval, console, globalThis: {} });
   const recent = new vm.SourceTextModule(recentSource, { context });
   await recent.link(() => { throw new Error('sin imports'); });
   await recent.evaluate();
@@ -276,4 +276,33 @@ test('el desplegable marca data-open en la raíz, «Cerrar» lo cierra y setEmpt
   assert.match(h.dom.label.textContent, /primera película/);
   h.handle.setEmptyCatalog(false);
   assert.match(h.dom.label.textContent, /Buscar una película/);
+});
+
+test('IP8 «Importar como colección»: sólo con permiso, POST con la URL del tema y entrega el borrador', async () => {
+  const topicUrl = 'https://www.filmaffinity.com/es/movietopic.php?topic=149274';
+  const handler = (url, opts) => {
+    if (url.includes('external=true')) return json({ results: [], link: { kind: 'filmaffinity_topic', url: topicUrl } });
+    if (url.startsWith('/api/external/filmaffinity-topic')) {
+      return json({ ok: true, kind: 'filmaffinity_topic', topic: { name: 'Ajedrez', url: topicUrl, listable_count: 63 },
+        notice: 'Lista incompleta', rows: [{ position: 1, title: 'El séptimo sello', year: '1957', membership: { state: 'missing' } }], next_page: null });
+    }
+    if (url === '/api/imports/filmaffinity-topic') return json({ id: 'draft-1', origin: 'filmaffinity_topic' }, true, 201);
+    return json({ catalog: { results: [] } });
+  };
+  const member = harness(handler);
+  type(member.dom, topicUrl); await wait(80);
+  assert.match(member.dom.panel.innerHTML, /El séptimo sello/);
+  assert.doesNotMatch(member.dom.panel.innerHTML, /Importar como colección/);
+
+  const imported = [];
+  const owner = harness(handler, { canImportTopic: () => true, onTopicImported: (draft) => imported.push(draft.id) });
+  type(owner.dom, topicUrl); await wait(80);
+  assert.match(owner.dom.panel.innerHTML, /Importar como colección/);
+  // fila 0 = enlace al tema, 1 = importar
+  clickRow(owner.dom, 1); await wait(10);
+  const post = owner.calls.find((c) => c.url === '/api/imports/filmaffinity-topic');
+  assert.equal(post.opts.method, 'POST');
+  assert.deepEqual(JSON.parse(post.opts.body), { url: topicUrl });
+  assert.deepEqual(plain(imported), ['draft-1']);
+  assert.ok(owner.calls.every((c) => c.url !== '/api/add'));
 });

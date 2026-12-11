@@ -4,7 +4,7 @@ import { detailLinks, drawerPoster, factsPanel, openDetail } from "../core/detai
 import { fields } from "../core/fields.js";
 import { availabilityState, displayTitle, escapeAttr, escapeHtml, firstListValue, listText, localDateOffset, todayLocalDate } from "../core/format.js";
 import { apiFetch } from "../core/http.js";
-import { goHome, goToClub, goToCollectionAddWithQuery, routeValuesForView, showView, syncRoute } from "../core/router.js";
+import { goHome, goToClub, goToCollectionAddWithQuery, goToImports, routeValuesForView, showView, syncRoute } from "../core/router.js";
 import { clubMode, currentIdentity, currentView, setClubMode } from "../core/state.js";
 import { applyCollectionFilterDescriptor, render, resetCollectionFilters, setLastEditorialRenderRevision } from "./catalog-grid.js";
 import { clearManualSearch } from "./catalog-search.js";
@@ -265,7 +265,10 @@ import { mountHomeSearch } from "./home-search.js";
           // C4: Ampliar abre Colección en modo Agregar con la consulta; Atrás vuelve a Inicio.
           onExpand: (query) => goToCollectionAddWithQuery(query),
           onOpenItem: (id) => openDetail(id),
-          onAdded: () => { Promise.resolve(loadCatalog()).catch(() => {}); }
+          onAdded: () => { Promise.resolve(loadCatalog()).catch(() => {}); },
+          // IP8: «Importar como colección» sólo para el owner; el borrador se revisa en la Bandeja.
+          canImportTopic: () => currentIdentity?.user?.role === "owner",
+          onTopicImported: (draft) => { Promise.resolve(goToImports({ selectId: draft.id })).catch(() => {}); }
         }) || null;
         return homeSearch;
       }

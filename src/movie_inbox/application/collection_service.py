@@ -12,6 +12,7 @@ from movie_inbox.domain.collections import (
     CuratedCollection,
     catalog_item_from_collection,
 )
+from movie_inbox.domain.filmaffinity_topics import KIND_TOPIC, filmaffinity_topic_link
 from movie_inbox.domain.work_identity import (
     CatalogComparisonIndex,
     catalog_membership,
@@ -25,6 +26,26 @@ class CollectionNotFound(ValueError):
 
 class CollectionItemNotFound(ValueError):
     """Raised when a requested collection item does not exist."""
+
+
+class CollectionNotPublishable(ValueError):
+    """Raised when a collection cannot be published or withdrawn by this user."""
+
+
+class OriginAcknowledgementRequired(ValueError):
+    """[IP8] Publishing a topic collection needs the owner to accept its origin."""
+
+    def __init__(self, notice: str) -> None:
+        super().__init__("Publishing this collection requires acknowledging its origin")
+        self.notice = notice
+
+
+TOPIC_PUBLISH_NOTICE = (
+    "Esta colección es una selección de un tema de FilmAffinity. Al publicarla, "
+    "los miembros del Club verán el título, el año y el enlace a FilmAffinity de "
+    "cada obra, y la descripción con su origen. No se publican rutas, archivos, "
+    "notas ni disponibilidad."
+)
 
 
 class CollectionService:
@@ -68,9 +89,57 @@ class CollectionService:
         summary = self._summary(collection)
         return {
             **summary,
+            "publishable": self._publishable(collection, user_id),
             "counts": {**counts, "upstream_missing": summary["counts"]["upstream_missing"]},
             "items": rows,
         }
+
+    def set_visibility(
+        self,
+        user_id: str,
+        collection_id: str,
+        visibility: str,
+        *,
+        is_owner: bool,
+        acknowledge_origin: bool,
+    ) -> dict[str, Any]:
+        """[IP8] Publish a FilmAffinity topic collection in the Club, or withdraw it.
+
+        Imported topic collections start private. Publishing one is an explicit
+        act of the instance owner, who first reads where it came from
+        (`TOPIC_PUBLISH_NOTICE`) and says so (`acknowledge_origin`). Withdrawing
+        it needs no such step. Nothing else is publishable from here.
+        """
+
+        if visibility not in {"private", "published"}:
+            raise ValueError("Visibility must be private or published")
+        collection = self._require_collection(user_id, collection_id)
+        if not is_owner or not self._publishable(collection, user_id):
+            raise CollectionNotPublishable("This collection cannot be published from here")
+        if visibility == "published" and not acknowledge_origin:
+            raise OriginAcknowledgementRequired(TOPIC_PUBLISH_NOTICE)
+        changed = collection.visibility != visibility and self.repository.set_owned_visibility(
+            user_id, collection.id, visibility
+        )
+        updated = self._require_collection(user_id, collection_id)
+        return {
+            "ok": True,
+            "reason": "published" if visibility == "published" else "withdrawn",
+            "changed": changed,
+            "collection": {**self._summary(updated), "publishable": True},
+        }
+
+    @staticmethod
+    def _publishable(collection: CuratedCollection, user_id: str) -> bool:
+        if (
+            collection.owner_user_id != user_id
+            or collection.built_in
+            or collection.derived_library_id
+            or collection.source_kind != "import"
+        ):
+            return False
+        link = filmaffinity_topic_link(collection.source_url)
+        return link is not None and link.kind == KIND_TOPIC
 
     def set_following(
         self,

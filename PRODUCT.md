@@ -121,6 +121,27 @@ el catalogo propio sigue siendo la autoridad y permanece bajo control del usuari
   amplia a `Coleccion` en modo agregar con la consulta. La programacion editorial diaria
   sigue existiendo pero solo alimenta las sugerencias (usa exclusivamente datos locales,
   evita repetir obras y no reemplaza la accion separada `Random`).
+- Un tema de FilmAffinity (`movietopic.php?topic=ID`) o su indice (`topics.php`) es un
+  listado, no una obra: pegarlo en el buscador no se resuelve como obra, se anuncia como
+  tema [IP7]. Su vista previa lee FilmAffinity solo a pedido (una pagina de 30 fichas por
+  pedido, guardada 15 minutos, hasta 90 fichas) y marca cada ficha como `Ya la tenes`,
+  `Te falta` o `Revisar` con la misma regla de pertenencia que las colecciones: solo
+  cuentan titulo, ano y el enlace de la ficha; el nombre del tema, sus etiquetas, el
+  director y el tipo (serie, corto) se muestran pero nunca deciden identidad. No escribe
+  catalogo ni colecciones. La lista es incompleta por decision de FilmAffinity (excluye
+  documentales y fichas sin nota media) y se avisa. Si FilmAffinity limita (429), pide una
+  verificacion anti-bot o cambia el formato de la pagina, se dice eso; nunca se muestra
+  como un tema vacio.
+- Solo el owner puede importar un tema de FilmAffinity como coleccion [IP8]: hasta 90
+  fichas por defecto, 150 como maximo, a un borrador de importacion que se revisa en la
+  Bandeja como cualquier otro. Cada obra guarda solo titulo, ano, tipo y enlace a su
+  ficha (nada de posters, notas medias ni sinopsis); una ficha sin ano queda en
+  `Revisar`. La coleccion nace privada, ordenada por ano, y su descripcion declara que
+  es una seleccion de FilmAffinity, incompleta. Reimportar crea otra coleccion y avisa;
+  nunca fusiona. Si FilmAffinity corta la lectura a mitad, el borrador queda marcado
+  como parcial. Publicarla en el Club exige que el owner lo haga a proposito y acepte el
+  aviso de origen; la version publicada muestra solo lo que ya muestra una coleccion
+  (sin rutas, archivos, notas ni disponibilidad).
 - La cartelera conserva para cada usuario su seleccion destacada de hoy y ayer. Cambiar
   de jornada reemplaza la misma marquesina; no duplica obras ni altera el catalogo.
   Las efemerides se presentan al final de la programacion editorial por su menor densidad.

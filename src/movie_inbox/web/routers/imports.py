@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,8 +17,18 @@ from movie_inbox.application.import_service import (
     ImportDraftLimit,
     ImportDraftNotFound,
     ImportPermissionError,
+    TopicImportEmpty,
 )
 from movie_inbox.application.repository import CatalogRepositoryError
+from movie_inbox.application.topic_import_service import read_topic_for_import
+from movie_inbox.application.topic_preview_service import TopicPreviewError
+from movie_inbox.domain.filmaffinity_topics import (
+    KIND_TOPIC,
+    TOPIC_REQUEST_INTERVAL_SECONDS,
+    filmaffinity_topic_link,
+    topic_import_limit,
+)
+from movie_inbox.infrastructure.external_catalog import filmaffinity_topic_page
 from movie_inbox.infrastructure.import_parsers import ImportParseError
 from movie_inbox.web.catalog_api import catalog_service, load_items
 from movie_inbox.web.dependencies import (
@@ -28,6 +39,7 @@ from movie_inbox.web.dependencies import (
     require_token,
 )
 from movie_inbox.web.responses import error_response, repository_error_response
+from movie_inbox.web.routers.search import TOPIC_ERROR_STATUS
 
 router = APIRouter()
 
@@ -77,6 +89,78 @@ def create_import_draft(
         return repository_error_response(error)
     except ImportRepositoryError:
         return error_response("import_store_unavailable", 503)
+
+
+def pause_between_topic_pages() -> None:
+    """One request to FilmAffinity every couple of seconds at most (analysis §3)."""
+
+    time.sleep(TOPIC_REQUEST_INTERVAL_SECONDS)
+
+
+@router.post("/api/imports/filmaffinity-topic")
+def create_topic_import_draft(
+    request: Request,
+    body: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[IP8] The owner reads a FilmAffinity topic into a private import draft.
+
+    Up to 90 films unless `limit` says otherwise, never more than 150. The draft
+    goes down the path every import takes: preview, classification, and then
+    "crear colección privada" or "importar selección" from the Bandeja.
+    """
+
+    identity = require_ready_identity(request)
+    if not identity.user.is_owner:
+        return error_response("owner_required_for_topic_import", 403)
+    link = filmaffinity_topic_link(body.get("url"))
+    if link is None or link.kind != KIND_TOPIC:
+        return error_response("not_a_topic", 400)
+    try:
+        limit = topic_import_limit(body.get("limit"))
+    except ValueError:
+        return error_response("topic_import_limit_invalid", 400)
+    import_service = request.app.state.import_service
+    try:
+        import_service.ensure_draft_room(identity.user.id)
+        read = read_topic_for_import(
+            link, limit, filmaffinity_topic_page, pause=pause_between_topic_pages
+        )
+        catalog = SessionCatalog.from_identity(request.app.state.viewer_config, identity)
+        draft = import_service.create_topic_draft(
+            identity.user.id,
+            read,
+            load_items(catalog.config.patterns),
+            can_import_topic=identity.user.is_owner,
+        )
+        return JSONResponse(draft, status_code=201)
+    except TopicPreviewError as error:
+        headers = (
+            {"Retry-After": str(error.retry_after_seconds)}
+            if error.code == "rate_limited" and error.retry_after_seconds
+            else None
+        )
+        return JSONResponse(
+            {
+                "ok": False,
+                "reason": error.code,
+                "message": error.message,
+                "retry_after_seconds": error.retry_after_seconds,
+            },
+            status_code=TOPIC_ERROR_STATUS.get(error.code, 502),
+            headers=headers,
+        )
+    except TopicImportEmpty:
+        return error_response("topic_has_no_films", 422)
+    except ImportPermissionError:
+        return error_response("owner_required_for_topic_import", 403)
+    except ImportDraftLimit:
+        return error_response("import_draft_limit_reached", 409)
+    except CatalogRepositoryError as error:
+        return repository_error_response(error)
+    except ImportRepositoryError:
+        return error_response("import_store_unavailable", 503)
+    except CollectionRepositoryError:
+        return error_response("collection_store_unavailable", 503)
 
 
 @router.get("/api/imports/{draft_id}", dependencies=[Depends(require_token)])

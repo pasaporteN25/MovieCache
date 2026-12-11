@@ -4,7 +4,7 @@ import { detailLinks, drawerPoster, factsPanel } from "../core/detail.js";
 import { fields } from "../core/fields.js";
 import { displayTitle, escapeAttr, escapeHtml, firstListValue, listText, meta, normalizeRating, titleSizeClass } from "../core/format.js";
 import { apiFetch } from "../core/http.js";
-import { clubMode, setClubMode } from "../core/state.js";
+import { clubMode, currentIdentity, setClubMode } from "../core/state.js";
 import { members } from "./admin-members.js";
 
       export let clubCatalogs = [];
@@ -330,6 +330,12 @@ import { members } from "./admin-members.js";
         fields.collectionDetailDescription.textContent = selectedCollection.description || "";
         fields.collectionFollowButton.textContent = selectedCollection.followed ? "Dejar de seguir" : "Seguir";
         fields.collectionFollowButton.classList.toggle("is-following", Boolean(selectedCollection.followed));
+        // IP8: una colección de tema de FilmAffinity sólo se publica por acción explícita del owner.
+        const publishable = Boolean(selectedCollection.publishable) && currentIdentity?.user?.role === "owner";
+        fields.collectionPublishButton.hidden = !publishable;
+        fields.collectionPublishButton.textContent = selectedCollection.visibility === "published"
+          ? "Volver a privada"
+          : "Publicar en el Club";
         const sourceUrl = String(selectedCollection.source_url || "");
         fields.collectionDetailSource.hidden = !sourceUrl;
         fields.collectionDetailSource.href = sourceUrl || "#";
@@ -409,6 +415,42 @@ import { members } from "./admin-members.js";
           setClubFeedback("No pudimos cambiar el seguimiento. Volvé a intentar.", "error");
         } finally {
           fields.collectionFollowButton.disabled = false;
+        }
+      }
+
+      // IP8: publicar pide confirmar el aviso de origen que da el servidor; retirar no.
+      export async function toggleCollectionPublished() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const visibility = collection.visibility === "published" ? "private" : "published";
+        const send = (acknowledgeOrigin) => apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/visibility`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ visibility, acknowledge_origin: acknowledgeOrigin })
+        });
+        fields.collectionPublishButton.disabled = true;
+        try {
+          let response = await send(false);
+          let payload = await response.json();
+          if (response.status === 409 && payload.reason === "origin_acknowledgement_required") {
+            if (!window.confirm(`${payload.notice}\n\n¿Publicar «${collection.title}» en el Club?`)) return;
+            response = await send(true);
+            payload = await response.json();
+          }
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(visibility === "published"
+            ? "Colección publicada en el Club, con su aviso de origen."
+            : "La colección volvió a ser privada.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar la publicación. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionPublishButton.disabled = false;
         }
       }
 

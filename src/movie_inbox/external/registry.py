@@ -38,6 +38,15 @@ DEFAULT_TIMEOUT_COOLDOWN_SECONDS = 30
 DEFAULT_UPSTREAM_COOLDOWN_SECONDS = 45
 
 
+class SourceCoolingDown(Exception):
+    """A source asked to be left alone and its cooldown has not run out."""
+
+    def __init__(self, source: str, seconds: int) -> None:
+        super().__init__(f"{source} is cooling down for {seconds}s")
+        self.source = source
+        self.seconds = seconds
+
+
 class ExternalSourceService:
     def __init__(
         self,
@@ -49,6 +58,7 @@ class ExternalSourceService:
         self.fallback_adapters = dict(fallback_adapters or {})
         self._search_cache: dict[tuple[str, str], tuple[float, list[dict[str, Any]]]] = {}
         self._metadata_cache: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._page_cache: dict[str, tuple[float, dict[str, Any]]] = {}
         self._lock = threading.Lock()
         self._cooldowns: dict[str, float] = {}
         self._cache_hits = 0
@@ -151,6 +161,41 @@ class ExternalSourceService:
             self._metadata_cache[url] = (now, dict(metadata))
             self._prune_cache(self._metadata_cache)
         return metadata, False
+
+    def guarded_page(
+        self, source: str, key: str, loader: Callable[[], dict[str, Any]]
+    ) -> tuple[dict[str, Any], bool]:
+        """[IP7] One page read from `source` on a person's request, kept 15 minutes.
+
+        It shares the source's cooldown with the search: while the source is
+        cooling down nothing is asked (SourceCoolingDown), and a refusal it
+        answers with -- a 429, an anti-bot challenge -- opens that cooldown for
+        the search as well, since both talk to the same host. Only whole pages
+        are cached; a failure never is.
+        """
+
+        if source in self._health:
+            remaining = self._cooldown_remaining(source)
+            if remaining > 0:
+                raise SourceCoolingDown(source, remaining)
+        now = time.monotonic()
+        with self._lock:
+            cached = self._page_cache.get(key)
+            if cached and now - cached[0] <= SEARCH_CACHE_TTL_SECONDS:
+                self._cache_hits += 1
+                return dict(cached[1]), True
+        started = time.monotonic()
+        try:
+            page = loader()
+        except Exception as error:
+            if source in self._health and _source_error_state(error)[1] > 0:
+                self._record_error(source, error, started)
+            raise
+        with self._lock:
+            self._cache_misses += 1
+            self._page_cache[key] = (time.monotonic(), dict(page))
+            self._prune_cache(self._page_cache)
+        return dict(page), False
 
     def snapshot(self, cache_hit: bool | None = None) -> dict[str, Any]:
         with self._lock:
@@ -421,6 +466,13 @@ def _source_error_state(error: Exception) -> tuple[str, int]:
         if 500 <= error.code <= 599:
             return "upstream_error", DEFAULT_UPSTREAM_COOLDOWN_SECONDS
         return f"http_{error.code}", 0
+    # [IP7] Errors that are not HTTPError but carry what the source said.
+    error_code = getattr(error, "code", "")
+    if error_code == "rate_limited":
+        seconds = int(getattr(error, "retry_after_seconds", 0) or 0)
+        return "rate_limited", seconds or DEFAULT_UPSTREAM_COOLDOWN_SECONDS
+    if error_code == "challenge":
+        return "challenge", DEFAULT_UPSTREAM_COOLDOWN_SECONDS
     if isinstance(error, TimeoutError) or (
         isinstance(error, URLError) and isinstance(error.reason, TimeoutError)
     ):
