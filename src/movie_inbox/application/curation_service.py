@@ -12,6 +12,7 @@ from movie_inbox.domain.curation import (
     normalize_duplicate_decisions,
     work_relation_label,
 )
+from movie_inbox.domain.merge_review import file_join_plan
 from movie_inbox.domain.metadata import normalize_local_files
 from movie_inbox.domain.work_identity import (
     annotate_duplicate_items,
@@ -126,9 +127,18 @@ def _duplicate_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "members": [
                     _item_summary(by_reference[reference]) for reference in member_references
                 ],
+                "file_join": _file_join_hint(
+                    [(reference, by_reference[reference]) for reference in member_references]
+                ),
             }
         )
     return cases
+
+
+def _file_join_hint(members: list[tuple[str, Mapping[str, Any]]]) -> dict[str, Any]:
+    """[X12 C5-bis] Which file-keeping merges the case can offer; the merge re-checks."""
+    plan = file_join_plan(members)
+    return {"parts": plan["parts"]}
 
 
 def _related_groups(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

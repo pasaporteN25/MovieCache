@@ -27,9 +27,11 @@ from movie_inbox.domain.curation import (
 from movie_inbox.domain.merge_review import (
     MergeReviewError,
     apply_group_reviewed_merge,
+    apply_part_order,
     apply_reviewed_merge,
     build_group_merge_review,
     build_merge_review,
+    file_join_plan,
 )
 from movie_inbox.domain.removals import RemovedWork
 
@@ -109,6 +111,11 @@ class CurationWorkflowService:
         review["right"]["external"] = external
         review["right"]["_availability"] = self._decorated_item(right_item).get("_availability")
         review["can_select_survivor"] = not external
+        review["file_join"] = (
+            file_join_plan([("left", left_state["item"]), ("right", right_item)])
+            if not external
+            else file_join_plan([])
+        )
         return review
 
     def compare_group(
@@ -130,6 +137,7 @@ class CurationWorkflowService:
             }
             member["external"] = False
             member["_availability"] = self._decorated_item(state["item"]).get("_availability")
+        review["file_join"] = file_join_plan(member_rows)
         return review
 
     def merge(
@@ -141,16 +149,20 @@ class CurationWorkflowService:
         survivor_side: str = "left",
         choices: Mapping[str, Any] | None = None,
         expected_review_id: str = "",
+        part_order: Sequence[str] | None = None,
         history_mode: str = "persistent",
         session_id: str = "",
         on_removed: RemovalObserver | None = None,
     ) -> dict[str, Any]:
+        """Merge two entries; with `part_order` ("left"/"right"), as the parts of one copy."""
         left_state = self._capture(left)
         right_state, right_item, external = self._right_state(right, incoming)
         if external and survivor_side != "left":
             raise MergeReviewError("External results cannot replace the catalog identity")
         if right is not None and _pointer_key(left) == _pointer_key(right):
             raise MergeReviewError("Cannot merge an item with itself")
+        if part_order is not None and external:
+            raise MergeReviewError("Only catalog entries can be joined as parts")
 
         review = build_merge_review(
             left_state["item"],
@@ -177,6 +189,12 @@ class CurationWorkflowService:
             removed_references=removed_references,
             external_side="right" if external else "",
         )
+        if part_order is not None:
+            merged_item = apply_part_order(
+                merged_item,
+                [("left", left_state["item"]), ("right", right_item)],
+                part_order,
+            )
 
         if survivor_side == "left":
             survivor_state = left_state
@@ -200,8 +218,12 @@ class CurationWorkflowService:
 
         changed_fields = [field["key"] for field in review["fields"] if field["different"]]
         operation = self._commit_operation(
-            action="merge",
-            label=f"Combinacion: {_state_title(left_state)} + {_item_title(right_item)}",
+            action="merge" if part_order is None else "merge_parts",
+            label=(
+                f"Combinacion: {_state_title(left_state)} + {_item_title(right_item)}"
+                if part_order is None
+                else f"Partes de {_item_title(merged_item)}: 2 archivos"
+            ),
             before=before,
             after=after,
             history_mode=history_mode,
@@ -213,6 +235,7 @@ class CurationWorkflowService:
                 "survivor_id": str(merged_item.get("id") or ""),
                 "changed_fields": changed_fields,
                 "external": external,
+                **({"part_count": 2} if part_order is not None else {}),
             },
         )
         _tell(on_removed, operation)
@@ -229,10 +252,12 @@ class CurationWorkflowService:
         choices: Mapping[str, Any] | None = None,
         expected_review_id: str = "",
         reference_aliases: Sequence[str] = (),
+        part_order: Sequence[str] | None = None,
         history_mode: str = "persistent",
         session_id: str = "",
         on_removed: RemovalObserver | None = None,
     ) -> dict[str, Any]:
+        """Merge N entries; with `part_order` (member references), as parts of one copy."""
         states = self._capture_group(members)
         survivor_state = self._group_survivor_state(states, survivor)
         member_rows = [(_state_reference(state), state["item"]) for state in states]
@@ -255,6 +280,8 @@ class CurationWorkflowService:
             choices or {},
             removed_references=removed_references,
         )
+        if part_order is not None:
+            merged_item = apply_part_order(merged_item, member_rows, part_order)
         loser_states = [state for state in states if state is not survivor_state]
         before = list(states)
         after = [
@@ -267,8 +294,12 @@ class CurationWorkflowService:
         ]
         changed_fields = [field["key"] for field in review["fields"] if field["different"]]
         operation = self._commit_operation(
-            action="merge_group",
-            label=f"Combinacion de {len(states)} entradas: {_item_title(merged_item)}",
+            action="merge_group" if part_order is None else "merge_parts",
+            label=(
+                f"Combinacion de {len(states)} entradas: {_item_title(merged_item)}"
+                if part_order is None
+                else f"Partes de {_item_title(merged_item)}: {len(states)} archivos"
+            ),
             before=before,
             after=after,
             history_mode=history_mode,
@@ -280,6 +311,7 @@ class CurationWorkflowService:
                 "survivor_id": str(merged_item.get("id") or ""),
                 "changed_fields": changed_fields,
                 "external": False,
+                **({"part_count": len(states)} if part_order is not None else {}),
             },
         )
         _tell(on_removed, operation)

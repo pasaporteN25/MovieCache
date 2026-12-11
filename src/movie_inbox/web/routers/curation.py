@@ -194,6 +194,7 @@ def merge_curation(
                 choices=body.get("choices") if isinstance(body.get("choices"), dict) else {},
                 expected_review_id=str(body.get("review_id") or ""),
                 reference_aliases=member_references,
+                part_order=_part_order(body),
                 history_mode=str(body.get("history_mode") or "persistent"),
                 session_id=history_session_id(request),
                 on_removed=_removal_recorder(request, catalog),
@@ -207,6 +208,7 @@ def merge_curation(
             survivor_side=str(body.get("survivor_side") or "left"),
             choices=body.get("choices") if isinstance(body.get("choices"), dict) else {},
             expected_review_id=str(body.get("review_id") or ""),
+            part_order=_part_order(body),
             history_mode=str(body.get("history_mode") or "persistent"),
             session_id=history_session_id(request),
             on_removed=_removal_recorder(request, catalog),
@@ -347,6 +349,16 @@ def curate_duplicate(
         CatalogRepositoryError,
     ) as error:
         return curation_application_error_response(error)
+
+
+def _part_order(body: dict[str, Any]) -> list[str] | None:
+    """[X12 C5-bis] `parts`: the member references (or sides) in part order."""
+    raw = body.get("parts")
+    if raw is None:
+        return None
+    if not isinstance(raw, list) or not all(isinstance(value, str) for value in raw):
+        raise ValueError("parts must be a list of member references")
+    return [str(value) for value in raw]
 
 
 def _group_inputs(catalog: Any, body: dict[str, Any]) -> tuple[list[Any], Any, list[str]] | None:

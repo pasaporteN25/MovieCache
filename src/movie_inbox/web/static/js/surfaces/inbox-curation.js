@@ -353,6 +353,10 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           openInternalMergeComparator(selected);
           return;
         }
+        if (actionName === "merge-parts" && selected.file_join?.parts) {
+          openInternalMergeComparator(selected, { mode: "parts" });
+          return;
+        }
         if (actionName === "link-deferred") updateLinkCuration(selected, "deferred");
         if (actionName === "link-not-required") updateLinkCuration(selected, "not_required");
         if (actionName === "link-pending") updateLinkCuration(selected, "pending");
@@ -533,6 +537,7 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
         return {
           merge: "Combinación",
           merge_group: "Combinación grupal",
+          merge_parts: "Unión como partes",
           link_curation: "Referencia",
           duplicate_curation: "Duplicado",
           duplicate_group_curation: "Grupo de duplicados"
@@ -573,6 +578,10 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
         // [X12 C1] "same": an external id already says so, and one look confirms
         // it. "possible": only titles and corroboration, a real question.
         const certain = entry.level === "same";
+        // [X12 C5-bis] Offered only when every entry brings one file of its own.
+        const partsAction = entry.file_join?.parts
+          ? `<button class="quiet-action" type="button" data-curation-action="merge-parts">Unir como partes de la misma obra (CD1/CD2)</button>`
+          : "";
         return `
           <header class="curation-case-heading">
             <div>
@@ -594,8 +603,10 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           <footer class="curation-actions">
             ${deferred
               ? `<button class="action-primary" type="button" data-curation-action="compare-duplicate">Comparar ${members.length} entradas</button>
+                 ${partsAction}
                  <button class="quiet-action" type="button" data-curation-action="duplicate-pending">Volver a pendientes</button>`
               : `<button class="action-primary" type="button" data-curation-action="compare-duplicate">Comparar ${members.length} entradas</button>
+                 ${partsAction}
                  <button class="quiet-action" type="button" data-curation-action="duplicate-not-duplicate">Ninguna es la misma obra</button>
                  <button class="quiet-action" type="button" data-curation-action="duplicate-deferred">Posponer</button>`}
           </footer>

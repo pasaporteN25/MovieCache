@@ -57,6 +57,15 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   campos bloqueados—, el caso sale de la cola, «Resolver duplicados claros» nunca las
   une y la decisión se deshace desde el historial. `/api/curation` las lista en
   `relations` y las cuenta en `counts.related`.
+- Curaduría también puede unir CD1/CD2 de una misma obra [X12.C5-bis]: «Unir como partes
+  de la misma obra (CD1/CD2)» aparece en un caso cuando cada ficha trae un único archivo
+  propio. Es la unión revisada de siempre —el estado vista/por ver distinto se sigue
+  eligiendo a mano y los campos bloqueados se respetan—, y además numera
+  `local_files[].part` = 1, 2… en el orden que elige la persona; por defecto, el que dicen
+  los nombres de los archivos (`CD1`, `part 2`…) o, si no lo dicen todos, el del caso. Se
+  deshace desde el historial como cualquier unión. `/api/curation/merge` acepta `parts`
+  (las referencias en orden) y `/api/curation/compare` y cada caso traen `file_join`. Sin
+  cambio de formato: `part` ya existía.
 
 ### Cambiado
 
