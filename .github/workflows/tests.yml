@@ -24,7 +24,7 @@ jobs:
           python-version: "3.11"
       - name: Install package
         id: install
-        run: python -m pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev,tls]"
       - name: ruff check
         run: ruff check src scripts tests
       # Once the package installed, every check reports on its own: a failure in
@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - name: Install package
-        run: python -m pip install -e ".[test]"
+        run: python -m pip install -e ".[test,tls]"
       - name: Compile Python sources
         run: python -m compileall -q src scripts tests
       - name: Run tests
@@ -194,6 +194,7 @@ jobs:
           docker compose exec -T movie-inbox sh -c 'test ! -w /media/library/disco1'
           docker compose exec -T movie-inbox sh -c 'test ! -w /imports'
           docker compose exec -T movie-inbox movie-inbox db info /var/lib/movie-inbox/movie-inbox.db | tee /dev/stderr | grep -q -- '- Items: 1'
+          docker compose exec -T movie-inbox movie-inbox tls init --ip 192.0.2.10 --certfile /tmp/ci-tls/lan.crt --keyfile /tmp/ci-tls/lan.key | grep -q 'SPKI pin:'
           docker compose restart movie-inbox
           for attempt in $(seq 1 60); do
             status="$(docker inspect --format '{{.State.Health.Status}}' "$container_id")"

@@ -1715,11 +1715,11 @@ class ViewerHttpTests(unittest.TestCase):
 
     def test_every_registrable_external_source_has_a_frontend_label(self) -> None:
         # [F5.4]: TMDb reached production without an entry in SOURCE_LABELS, so every
-        # real result rendered as "Sin fuente". Cosmetic in the result card, but
-        # duplicateSignalsCollide() compares labels rather than raw sources, so two
-        # items from different unlabelled sources also collapsed into one signal and
-        # the [V5-4] disambiguation fallback lost a real distinguishing fact. Only a
-        # live run with a valid token could surface it, so pin it structurally here.
+        # real result rendered as "Sin fuente". Back then duplicateSignalsCollide()
+        # also compared labels, so two different unlabelled sources collapsed into one
+        # signal; it now compares the source key (tests/js/duplicate-signals.test.mjs),
+        # and the label stays a display concern. Only a live run with a valid token
+        # could surface the missing label, so pin it structurally here.
         status, body = self.request("GET", "/static/js/core/format.js")
         self.assertEqual(status, 200)
         block = re.search(r"const SOURCE_LABELS = \{(.*?)\n\s*\};", body.decode("utf-8"), re.DOTALL)

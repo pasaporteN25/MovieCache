@@ -1,6 +1,6 @@
 /* Buscador de Inicio (IP1/IP2). Usa los tokens globales; sin scroll lateral a 320 px. */
 .hs-root { position: relative; display: grid; gap: 8px; min-width: 0; max-width: 100%; font-family: var(--font-body); color: var(--text-primary); }
-.hs-label { font-family: var(--font-label); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-field-label); overflow-wrap: anywhere; }
+.hs-label { font-family: var(--font-label); font-size: 0.8rem; letter-spacing: 0.08em; color: var(--text-field-label); overflow-wrap: anywhere; }
 .hs-input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 14px; font: inherit; font-size: 1.1rem; color: var(--text-primary);
   background: var(--surface-control); border: 2px solid var(--control-border); border-radius: var(--radius-control); }
 .hs-input::placeholder { color: var(--text-placeholder); }
@@ -22,6 +22,8 @@
 .hs-note { flex-basis: 100%; font-size: 0.8rem; color: var(--text-danger-soft); }
 .hs-thumb { flex: 0 0 auto; width: 32px; height: 48px; object-fit: cover; border-radius: var(--radius-control); background: var(--surface-deep); }
 .hs-thumb-empty { display: inline-block; border: 1px solid var(--line); }
+.hs-external .hs-thumb-empty[data-initial] { display: grid; place-items: center; box-sizing: border-box; border-color: var(--gold); color: var(--text-gold-soft); font: 600 20px/1 var(--font-home-signage); text-transform: uppercase; background: linear-gradient(145deg, #24383b, #071319); }
+.hs-external .hs-thumb-empty[data-initial]::before { content: attr(data-initial); }
 .hs-state { flex: 0 0 auto; font-family: var(--font-label); font-size: 0.75rem; padding: 4px 8px; border: 1px solid var(--control-border); border-radius: var(--radius-control); color: var(--text-soft); white-space: nowrap; }
 .hs-state-missing { color: var(--on-accent); background: var(--teal); border-color: var(--teal); font-weight: 700; }
 .hs-state-review { color: var(--text-gold-soft); border-color: var(--gold); }
@@ -53,3 +55,7 @@
   #homeView .spotlight-layout:has(.hs-root[data-open="true"]) .home-desk-note { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .hs-root * { transition: none !important; animation: none !important; } }
+.hs-topic-notice { margin: 0; padding: 8px 10px; color: var(--text-secondary); font-size: 0.85rem; line-height: 1.4; overflow-wrap: anywhere; border-left: 2px solid var(--gold); }
+.hs-topic-link { background: var(--surface-shade); border: 1px solid var(--line); }
+.hs-topic-row .hs-source { flex-basis: 100%; }
+.hs-topic-candidate { padding-left: 20px; }

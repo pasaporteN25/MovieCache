@@ -14,21 +14,35 @@ if TYPE_CHECKING:
     from _typeshed import DataclassInstance
 
 
+_MODEL_FIELDS: dict[type, tuple[tuple[str, ...], frozenset[str]]] = {}
+
+
 class ModelMapping(MutableMapping[str, Any]):
     extra: dict[str, Any]
 
     @classmethod
     def model_fields(cls) -> tuple[str, ...]:
-        dataclass_cls = cast("type[DataclassInstance]", cls)
-        return tuple(row.name for row in fields(dataclass_cls) if row.name != "extra")
+        # Mapping access runs this on every item lookup, so it is resolved once
+        # per class instead of walking dataclasses.fields() each time.
+        cached = _MODEL_FIELDS.get(cls)
+        if cached is None:
+            dataclass_cls = cast("type[DataclassInstance]", cls)
+            names = tuple(row.name for row in fields(dataclass_cls) if row.name != "extra")
+            cached = _MODEL_FIELDS[cls] = (names, frozenset(names))
+        return cached[0]
+
+    @classmethod
+    def model_field_set(cls) -> frozenset[str]:
+        cls.model_fields()
+        return _MODEL_FIELDS[cls][1]
 
     def __getitem__(self, key: str) -> Any:
-        if key in self.model_fields():
+        if key in self.model_field_set():
             return getattr(self, key)
         return self.extra[key]
 
     def __setitem__(self, key: str, value: Any) -> None:
-        if key in self.model_fields():
+        if key in self.model_field_set():
             setattr(self, key, self.coerce_field(key, value))
             return
         self.extra[key] = value
@@ -37,18 +51,18 @@ class ModelMapping(MutableMapping[str, Any]):
         if key in self.extra:
             del self.extra[key]
             return
-        if key in self.model_fields():
+        if key in self.model_field_set():
             raise KeyError(f"Canonical field cannot be deleted: {key}")
         raise KeyError(key)
 
     def __iter__(self) -> Iterator[str]:
         yield from self.model_fields()
-        yield from (key for key in self.extra if key not in self.model_fields())
+        names = self.model_field_set()
+        yield from (key for key in self.extra if key not in names)
 
     def __len__(self) -> int:
-        return len(self.model_fields()) + len(
-            [key for key in self.extra if key not in self.model_fields()]
-        )
+        names = self.model_field_set()
+        return len(names) + len([key for key in self.extra if key not in names])
 
     def coerce_field(self, key: str, value: Any) -> Any:
         return value
@@ -204,6 +218,8 @@ class CatalogItem(ModelMapping):
             return {
                 str(reference): {
                     "status": str(row.get("status") or ""),
+                    # [X12 C5] only a "related" decision carries one.
+                    **({"relation": str(row.get("relation"))} if row.get("relation") else {}),
                     "updated_at": str(row.get("updated_at") or ""),
                 }
                 for reference, row in value.items()

@@ -103,10 +103,11 @@ export function toPreviewEntry(item, extra = {}) {
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function thumb(image) {
-  return image
-    ? `<img class="hs-thumb" src="/image-cache?url=${encodeURIComponent(image)}" alt="" loading="lazy" decoding="async">`
-    : `<span class="hs-thumb hs-thumb-empty" aria-hidden="true"></span>`;
+function thumb(image, fallbackTitle = null) {
+  if (image) return `<img class="hs-thumb" src="/image-cache?url=${encodeURIComponent(image)}" alt="" loading="lazy" decoding="async">`;
+  const [initial = "?"] = String(fallbackTitle ?? "").trim();
+  const plate = fallbackTitle === null ? "" : ` data-initial="${escapeHtml(initial)}"`;
+  return `<span class="hs-thumb hs-thumb-empty" aria-hidden="true"${plate}></span>`;
 }
 
 function personCandidate(person, index, uid) {
@@ -166,11 +167,19 @@ export function isTextEntryTarget(target) {
   return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"].includes(type);
 }
 
+const TOPIC_IMPORT_ERRORS = {
+  owner_required_for_topic_import: "Sólo el owner puede importar temas.",
+  import_draft_limit_reached: "Llegaste a 20 borradores. Eliminá uno en la Bandeja antes de importar.",
+  topic_has_no_films: "El tema no tiene fichas para importar."
+};
+
 let mountCounter = 0;
 
 export function mountHomeSearch(container, options = {}) {
   const {
     onPreview = () => {}, onExpand = () => {}, onOpenItem = () => {}, onAdded = () => {},
+    // IP8: sólo el owner importa un tema; la función se consulta en cada render.
+    canImportTopic = () => false, onTopicImported = () => {},
     suggestions = [], username = "",
     fetcher = apiFetch,
     recents = createRecentSearches(username),
@@ -268,6 +277,9 @@ export function mountHomeSearch(container, options = {}) {
   let externalController = null;
   let localTimer = null;
   let externalTimer = null;
+  let retryTimer = null;
+  let topicController = null;
+  let topic = null;
   const model = { query: "", local: [], localState: "idle", external: [], externalTotal: 0, externalState: "idle", warning: "" };
   const overrides = new Map();
   const messages = new Map();
@@ -276,7 +288,8 @@ export function mountHomeSearch(container, options = {}) {
 
   function abortAll() {
     clearTimeout(localTimer); clearTimeout(externalTimer);
-    localController?.abort(); externalController?.abort();
+    localController?.abort(); externalController?.abort(); topicController?.abort();
+    clearInterval(retryTimer); retryTimer = null;
     localController = externalController = null;
   }
 
@@ -291,14 +304,33 @@ export function mountHomeSearch(container, options = {}) {
         groups.push({ id: "suggest", label: "Sugerencias", rows: suggestionList.map((entry) => ({ kind: "suggestion", entry })) });
       }
     } else {
-      if (model.local.length) groups.push({ id: "local", label: "En tu colección", rows: model.local.slice(0, LOCAL_VISIBLE).map((item) => ({ kind: "local", item })) });
+      if (topic) {
+        const topicRows = [];
+        if (topic.data?.kind === "filmaffinity_topics_index") {
+          for (const entry of topic.data.topics || []) topicRows.push({ kind: "topic-index", entry });
+        } else if (topic.data?.topic) {
+          topicRows.push({ kind: "topic-link", entry: topic.data.topic });
+          if (canImportTopic()) topicRows.push({ kind: "topic-import" });
+          for (const entry of topic.rows) {
+            topicRows.push({ kind: "topic-row", entry });
+            if (topic.expanded === entry.position) {
+              const candidates = entry.membership?.candidates || [];
+              for (const candidate of candidates) topicRows.push({ kind: "topic-candidate", entry: candidate });
+              if (!candidates.length) topicRows.push({ kind: "topic-no-candidates" });
+            }
+          }
+          if (topic.data.next_page) topicRows.push({ kind: "topic-more" });
+        }
+        groups.push({ id: "topic", label: "Tema de FilmAffinity", rows: topicRows });
+      }
+      if (!topic && model.local.length) groups.push({ id: "local", label: "En tu colección", rows: model.local.slice(0, LOCAL_VISIBLE).map((item) => ({ kind: "local", item })) });
       if (model.external.length) {
         const link = detectLinkSource(q);
         const label = link ? `Enlace de ${SOURCE_LABELS[link]}` : "Para agregar";
         groups.push({ id: "external", label, rows: model.external.map((result) => ({ kind: "external", result })) });
       }
       const total = model.local.length + model.externalTotal;
-      groups.push({ id: "foot", label: "", rows: [{ kind: "expand", count: total }] });
+      if (!topic) groups.push({ id: "foot", label: "", rows: [{ kind: "expand", count: total }] });
     }
     let index = 0;
     for (const group of groups) for (const row of group.rows) { row.index = index++; row.id = `${uid}-opt-${row.index}`; rows.push(row); }
@@ -308,6 +340,24 @@ export function mountHomeSearch(container, options = {}) {
   function rowHtml(row) {
     const selected = row.index === active;
     const base = `id="${row.id}" role="option" class="hs-row hs-${row.kind}" data-index="${row.index}" aria-selected="${selected}"`;
+    if (row.kind === "topic-link") {
+      const t = row.entry;
+      return `<div ${base}><span class="hs-text"><strong>${escapeHtml(t.name)}</strong><span class="hs-source">${escapeHtml(t.listable_count)} obras listables · Abrir en FilmAffinity ↗</span></span></div>`;
+    }
+    if (row.kind === "topic-index") return `<div ${base}><span class="hs-text"><strong>${escapeHtml(row.entry.name)}</strong> <span class="hs-meta">${escapeHtml(row.entry.count)}</span></span><span class="hs-state">Ver tema</span></div>`;
+    if (row.kind === "topic-row") {
+      const e = row.entry, state = ["present", "missing", "review"].includes(e.membership?.state) ? e.membership.state : "review";
+      const labels = { present: "Ya la tenés", missing: "Te falta", review: "Revisar" };
+      return `<div ${base}><span class="hs-text"><strong>${escapeHtml(e.title)}</strong>${e.year ? ` <span class="hs-meta">${escapeHtml(e.year)}</span>` : ""}<span class="hs-source">${escapeHtml((e.directors || []).join(", "))}</span></span><span class="hs-state hs-state-${state}">${labels[state]}</span></div>`;
+    }
+    if (row.kind === "topic-candidate") return `<div ${base}><span class="hs-text">↳ ${escapeHtml(row.entry.title)}${row.entry.year ? ` (${escapeHtml(row.entry.year)})` : ""}</span><span class="hs-state hs-state-present">Abrir</span></div>`;
+    if (row.kind === "topic-no-candidates") return `<div ${base}><span class="hs-text">No hay candidatos para mostrar.</span></div>`;
+    if (row.kind === "topic-more") return `<div ${base}><span class="hs-text">Ver más</span></div>`;
+    if (row.kind === "topic-import") {
+      const busy = topic?.importing;
+      const state = busy ? "Importando..." : topic?.importError ? "Reintentar" : "Importar";
+      return `<div ${base} aria-busy="${busy ? "true" : "false"}"><span class="hs-text"><strong>Importar como colección</strong><span class="hs-source">Hasta 90 fichas · queda privada y se revisa en la Bandeja</span></span><span class="hs-state ${topic?.importError ? "hs-state-error" : "hs-state-missing"}">${state}</span></div>`;
+    }
     if (row.kind === "recent") {
       return `<div ${base}><span class="hs-text">${escapeHtml(row.text)}</span>
         <button type="button" class="hs-remove" tabindex="-1" data-remove="${escapeHtml(row.text)}" aria-label="Quitar ${escapeHtml(row.text)} de recientes">×</button></div>`;
@@ -325,9 +375,10 @@ export function mountHomeSearch(container, options = {}) {
     }
     if (row.kind === "external") {
       const r = row.result;
+      const title = titleOf(r);
       const state = rowStateFor(r, overrides.get(externalKey(r)));
       const note = messages.get(externalKey(r));
-      return `<div ${base} data-state="${state}">${thumb(imageOf(r))}<span class="hs-text"><strong>${escapeHtml(titleOf(r))}</strong>${r.year ? ` <span class="hs-meta">${escapeHtml(r.year)}</span>` : ""}
+      return `<div ${base} data-state="${state}">${thumb(imageOf(r), title)}<span class="hs-text"><strong>${escapeHtml(title)}</strong>${r.year ? ` <span class="hs-meta">${escapeHtml(r.year)}</span>` : ""}
         <span class="hs-source">${escapeHtml(sourceLabel(r))}</span>${note ? `<span class="hs-note">${escapeHtml(note)}</span>` : ""}</span>
         <span class="hs-state hs-state-${state}">${STATE_LABELS[state]}</span></div>`;
     }
@@ -338,14 +389,19 @@ export function mountHomeSearch(container, options = {}) {
     const groups = buildRows();
     const q = query();
     const parts = groups.map((group) => {
-      const body = group.rows.map(rowHtml).join("");
+      const notice = group.id === "topic" && topic?.data?.notice ? `<p class="hs-topic-notice">${escapeHtml(topic.data.notice)}</p>` : "";
+      const body = notice + group.rows.map(rowHtml).join("");
       if (!group.label) return `<div class="hs-footer" role="presentation">${body}</div>`;
       const clear = group.clearAll ? `<button type="button" class="hs-clear" tabindex="-1" data-clear-all>Borrar todo</button>` : "";
       return `<div class="hs-group" role="group" aria-labelledby="${uid}-g-${group.id}">
         <div class="hs-group-head"><span id="${uid}-g-${group.id}" class="hs-group-label">${group.label}</span>${clear}</div>${body}</div>`;
     });
-    if (q && model.warning) parts.push(`<p class="hs-warning">${escapeHtml(model.warning)}</p>`);
-    if (q && model.localState === "ready" && !model.local.length && model.externalState !== "loading" && !model.external.length) {
+    if (topic?.data?.limit_reached) parts.push(`<p class="hs-topic-notice">La vista previa llegó al límite de 90 fichas.</p>`);
+    if (topic?.loading) parts.push(`<p class="hs-topic-notice">Cargando tema de FilmAffinity...</p>`);
+    if (topic?.importError) parts.push(`<p class="hs-warning">${escapeHtml(topic.importError)}</p>`);
+    if (topic?.error) parts.push(`<p class="hs-warning">${escapeHtml(topic.error)}${topic.retryUntil ? ` (${Math.max(0, Math.ceil((topic.retryUntil - Date.now()) / 1000))} s)` : ""}</p>`);
+    if (q && model.warning && !topic) parts.push(`<p class="hs-warning">${escapeHtml(model.warning)}</p>`);
+    if (q && !topic && model.localState === "ready" && !model.local.length && model.externalState !== "loading" && !model.external.length) {
       parts.unshift(`<p class="hs-empty">Sin resultados. Ampliá en Colección o pegá un enlace.</p>`);
     }
     panel.innerHTML = parts.join("");
@@ -356,7 +412,9 @@ export function mountHomeSearch(container, options = {}) {
     if (active >= rows.length) active = -1;
     if (active >= 0 && rows[active]) input.setAttribute("aria-activedescendant", rows[active].id);
     else input.removeAttribute("aria-activedescendant");
-    if (q) {
+    if (topic) {
+      status.textContent = topic.importing ? "Importando tema de FilmAffinity" : topic.importError || (topic.loading ? "Cargando tema de FilmAffinity" : topic.error || (topic.data ? "Vista previa de FilmAffinity disponible" : ""));
+    } else if (q) {
       const bits = [];
       if (model.localState === "ready") bits.push(`${model.local.length} en tu colección`);
       if (model.externalState === "ready") bits.push(`${model.externalTotal} para agregar`);
@@ -434,6 +492,18 @@ export function mountHomeSearch(container, options = {}) {
 
   function activate(row) {
     if (!row) return;
+    if (row.kind === "topic-index") { loadTopic(row.entry.url, 1, seq); return; }
+    if (row.kind === "topic-link") { openFilmAffinity(row.entry.url); return; }
+    if (row.kind === "topic-more") { if (!topic.loading) loadTopic(topic.url, topic.data.next_page, seq); return; }
+    if (row.kind === "topic-import") { if (!topic.importing) importTopic(topic); return; }
+    if (row.kind === "topic-candidate") { if (row.entry.id) { close(false); onOpenItem(row.entry.id, row.entry); } return; }
+    if (row.kind === "topic-row") {
+      const m = row.entry.membership || {};
+      if (m.state === "present" && m.item_id) { close(false); onOpenItem(m.item_id, row.entry); }
+      else if (m.state === "missing") openFilmAffinity(row.entry.filmaffinity_url);
+      else { topic.expanded = topic.expanded === row.entry.position ? null : row.entry.position; render(); }
+      return;
+    }
     if (row.kind === "recent") { input.value = row.text; onInput(); input.focus(); return; }
     if (row.kind === "suggestion") {
       const id = row.entry.id || row.entry.item?.id;
@@ -454,6 +524,71 @@ export function mountHomeSearch(container, options = {}) {
         addExternal(row);
       }
     }
+  }
+
+  function openFilmAffinity(url) {
+    try {
+      const parsed = new URL(url);
+      if (parsed.protocol === "https:" && (parsed.hostname === "filmaffinity.com" || parsed.hostname.endsWith(".filmaffinity.com"))) window.open(parsed.href, "_blank", "noopener,noreferrer");
+    } catch { /* Una URL inválida no se abre. */ }
+  }
+
+  // IP8: el servidor lee hasta 90 fichas y arma un borrador de importación; la
+  // revisión, la colección privada y la copia de faltantes siguen en la Bandeja.
+  async function importTopic(current) {
+    current.importing = true; current.importError = ""; render();
+    try {
+      const response = await fetcher("/api/imports/filmaffinity-topic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: current.url })
+      });
+      const payload = await response.json();
+      if (topic !== current) return;
+      if (!response.ok || !payload.id) {
+        current.importError = payload.message || TOPIC_IMPORT_ERRORS[payload.reason] || "No pudimos importar el tema.";
+      } else {
+        current.importing = false;
+        close(false);
+        onTopicImported(payload);
+        return;
+      }
+    } catch (_error) {
+      if (topic !== current) return;
+      current.importError = "No pudimos importar el tema.";
+    }
+    current.importing = false; render();
+  }
+
+  async function loadTopic(url, page, id) {
+    topicController?.abort();
+    clearInterval(retryTimer); retryTimer = null;
+    if (page === 1) topic = { url, rows: [], data: null, expanded: null };
+    const current = topic;
+    current.loading = true; current.error = ""; current.retryUntil = null; render();
+    const controller = new AbortController(); topicController = controller;
+    try {
+      const response = await fetcher(`/api/external/filmaffinity-topic?url=${encodeURIComponent(url)}&page=${page}`, { signal: controller.signal });
+      const payload = await response.json();
+      if (id !== seq || topic !== current) return;
+      if (!response.ok || !payload.ok) {
+        current.error = payload.message || "No pudimos cargar el tema.";
+        if (response.status === 429 && payload.retry_after_seconds) {
+          current.retryUntil = Date.now() + Number(payload.retry_after_seconds) * 1000;
+          retryTimer = setInterval(() => {
+            if (Date.now() >= current.retryUntil) { clearInterval(retryTimer); retryTimer = null; current.retryUntil = null; }
+            render();
+          }, 1000);
+        }
+      } else {
+        current.data = payload;
+        current.rows = page === 1 ? (payload.rows || []) : current.rows.concat(payload.rows || []);
+      }
+    } catch (error) {
+      if (error.name === "AbortError" || id !== seq || topic !== current) return;
+      current.error = "No pudimos cargar el tema.";
+    }
+    current.loading = false; render();
   }
 
   async function runLocal(q, id) {
@@ -489,6 +624,11 @@ export function mountHomeSearch(container, options = {}) {
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const payload = await response.json();
       if (id !== seq) return;
+      if (payload.link && ["filmaffinity_topic", "filmaffinity_topics_index"].includes(payload.link.kind)) {
+        model.externalState = "ready";
+        await loadTopic(payload.link.url, 1, id);
+        return;
+      }
       const all = flattenExternal(payload);
       model.externalTotal = all.length;
       model.external = topExternal(all);
@@ -517,6 +657,7 @@ export function mountHomeSearch(container, options = {}) {
     const q = query();
     const id = ++seq;
     open = true; active = -1;
+    topic = null;
     model.query = q; model.warning = "";
     model.local = []; model.external = []; model.externalTotal = 0;
     model.localState = model.externalState = "idle";

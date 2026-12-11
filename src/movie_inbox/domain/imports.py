@@ -14,7 +14,11 @@ IMPORT_ITEM_STATES = {"new", "present", "review", "invalid"}
 # `web`; works added on a phone with no connection are `device`.
 WEB_ORIGIN = "web"
 DEVICE_ORIGIN = "device"
-IMPORT_DRAFT_ORIGINS = {WEB_ORIGIN, DEVICE_ORIGIN}
+# [IP8] A FilmAffinity topic the owner imported. The draft's `result` carries the
+# topic's provenance (`TOPIC_PROVENANCE_KEY`) until it is applied, and after.
+TOPIC_ORIGIN = "filmaffinity_topic"
+TOPIC_PROVENANCE_KEY = "provenance"
+IMPORT_DRAFT_ORIGINS = {WEB_ORIGIN, DEVICE_ORIGIN, TOPIC_ORIGIN}
 
 # `expires_at = 0` means the draft never expires, and only a device draft is
 # allowed to use it. ADR-0005 decided why: a draft written offline may wait days

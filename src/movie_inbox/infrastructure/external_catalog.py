@@ -6,15 +6,25 @@ from pathlib import Path
 from typing import Any
 
 from movie_inbox.application.external_service import ExternalCatalogService
+from movie_inbox.application.topic_preview_service import TopicPreviewError
 from movie_inbox.domain.models import ExternalSearchResult
 from movie_inbox.external.anime_offline import AnimeOfflineAdapter
+from movie_inbox.external.filmaffinity import (
+    FilmAffinityTopicError,
+    fetch_filmaffinity_topic_page,
+    fetch_filmaffinity_topics_index,
+)
 from movie_inbox.external.imdb import imdb_id_from_text
 from movie_inbox.external.imdb_dataset_source import (
     ImdbDatasetSource,
     apply_dataset_authority,
 )
 from movie_inbox.external.metadata import fetch_metadata, fetch_metadata_by_title
-from movie_inbox.external.registry import ExternalSourceService, default_source_adapters
+from movie_inbox.external.registry import (
+    ExternalSourceService,
+    SourceCoolingDown,
+    default_source_adapters,
+)
 
 EXTERNAL_SOURCES = ExternalSourceService()
 EXTERNAL_CATALOG = ExternalCatalogService(EXTERNAL_SOURCES, fetch_metadata)
@@ -72,3 +82,29 @@ def external_metadata_by_title(title: str, year: str = "") -> dict[str, Any]:
 
 def external_sources_snapshot() -> dict[str, Any]:
     return EXTERNAL_CATALOG.snapshot()
+
+
+def filmaffinity_topic_page(topic_id: str, page: int) -> tuple[dict[str, Any], bool]:
+    """[IP7] One page of a topic: cached 15 min, sharing FilmAffinity's cooldown."""
+
+    return _guarded_topic_read(
+        f"filmaffinity-topic:{topic_id}:{page}",
+        lambda: fetch_filmaffinity_topic_page(topic_id, page),
+    )
+
+
+def filmaffinity_topics_index() -> tuple[dict[str, Any], bool]:
+    return _guarded_topic_read("filmaffinity-topics-index", fetch_filmaffinity_topics_index)
+
+
+def _guarded_topic_read(key: str, loader: Any) -> tuple[dict[str, Any], bool]:
+    try:
+        return EXTERNAL_SOURCES.guarded_page("filmaffinity", key, loader)
+    except SourceCoolingDown as error:
+        raise TopicPreviewError(
+            "rate_limited",
+            f"FilmAffinity pide esperar {error.seconds} s.",
+            error.seconds,
+        ) from error
+    except FilmAffinityTopicError as error:
+        raise TopicPreviewError(error.code, error.message, error.retry_after_seconds) from error

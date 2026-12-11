@@ -1,10 +1,11 @@
+import { librarySound } from "../core/library-sound.js";
 import { cachedImageSrc, posterVariant } from "../core/card.js";
 import { editorialRevision, loadCatalog, setEditorialRevision } from "../core/catalog-data.js";
 import { detailLinks, drawerPoster, factsPanel, openDetail } from "../core/detail.js";
 import { fields } from "../core/fields.js";
 import { availabilityState, displayTitle, escapeAttr, escapeHtml, firstListValue, listText, localDateOffset, todayLocalDate } from "../core/format.js";
 import { apiFetch } from "../core/http.js";
-import { goHome, goToClub, goToCollectionAddWithQuery, routeValuesForView, showView, syncRoute } from "../core/router.js";
+import { goHome, goToClub, goToCollectionAddWithQuery, goToImports, routeValuesForView, showView, syncRoute } from "../core/router.js";
 import { clubMode, currentIdentity, currentView, setClubMode } from "../core/state.js";
 import { applyCollectionFilterDescriptor, render, resetCollectionFilters, setLastEditorialRenderRevision } from "./catalog-grid.js";
 import { clearManualSearch } from "./catalog-search.js";
@@ -265,7 +266,10 @@ import { mountHomeSearch } from "./home-search.js";
           // C4: Ampliar abre Colección en modo Agregar con la consulta; Atrás vuelve a Inicio.
           onExpand: (query) => goToCollectionAddWithQuery(query),
           onOpenItem: (id) => openDetail(id),
-          onAdded: () => { Promise.resolve(loadCatalog()).catch(() => {}); }
+          onAdded: () => { Promise.resolve(loadCatalog()).catch(() => {}); },
+          // IP8: «Importar como colección» sólo para el owner; el borrador se revisa en la Bandeja.
+          canImportTopic: () => currentIdentity?.user?.role === "owner",
+          onTopicImported: (draft) => { Promise.resolve(goToImports({ selectId: draft.id })).catch(() => {}); }
         }) || null;
         return homeSearch;
       }
@@ -320,6 +324,10 @@ import { mountHomeSearch } from "./home-search.js";
         renderHomeSectionPanel();
         fields.spotlightStage.querySelector?.(".spotlight-layout")?.classList.remove("home-loading-hero");
         if (!selectedEntry?.item) {
+          if (!editorialHome.sections.some((section) => section.items?.length)) {
+            host.innerHTML = "";
+            return;
+          }
           host.innerHTML = `<div class="home-desk-note">
             <strong>La pantalla espera una obra disponible</strong>
             <span>Vinculá un archivo o declará una obra disponible para que Inicio te sugiera qué ver.</span>
@@ -414,6 +422,7 @@ import { mountHomeSearch } from "./home-search.js";
         const entries = Array.isArray(section?.items) ? section.items : [];
         const index = entries.findIndex((entry, candidateIndex) => entryKey(entry, candidateIndex) === key);
         if (index < 0) return;
+        const changed = selectionSource !== `shelf:${sectionId}` || selectedEntryKey !== key;
         cancelPendingHomeDate();
         // A deliberate VHS selection programs its editorial subset, never the
         // whole associated collection, and leaves the daily poster independent.
@@ -432,6 +441,7 @@ import { mountHomeSearch } from "./home-search.js";
           const selectedSpine = fields.homeSections.querySelector(`[data-click="home-shelf-select"][data-section-id="${CSS.escape(sectionId)}"][data-entry-index="${index}"]`);
           selectedSpine?.focus({ preventScroll: true });
         }
+        return changed;
       }
 
       // U8: the random VHS consults its result; the table keeps its own source.
@@ -460,7 +470,7 @@ import { mountHomeSearch } from "./home-search.js";
         else if (event.key in offsets) nextIndex = (nextIndex + offsets[event.key] + entries.length) % entries.length;
         else return;
         event.preventDefault();
-        selectHomeShelfEntry(sectionId, entryKey(entries[nextIndex], nextIndex), true);
+        if (selectHomeShelfEntry(sectionId, entryKey(entries[nextIndex], nextIndex), true)) librarySound.play("selection", event);
       }
 
       export function nonEmptyHomeSections() {

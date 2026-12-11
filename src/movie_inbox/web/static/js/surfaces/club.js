@@ -393,6 +393,18 @@ import { members } from "./admin-members.js";
         fields.collectionDetailDescription.textContent = selectedCollection.description || "";
         fields.collectionFollowButton.textContent = selectedCollection.followed ? "Dejar de seguir" : "Seguir";
         fields.collectionFollowButton.classList.toggle("is-following", Boolean(selectedCollection.followed));
+        // IP8: una colección de tema de FilmAffinity sólo se publica por acción explícita del owner.
+        const publishable = Boolean(selectedCollection.publishable) && currentIdentity?.user?.role === "owner";
+        fields.collectionPublishButton.hidden = !publishable;
+        fields.collectionPublishButton.textContent = selectedCollection.visibility === "published"
+          ? "Volver a privada"
+          : "Publicar en el Club";
+        // Decisión del owner (2026-12-10, pregunta 5): un tema queda fuera de Charadas y del
+        // teléfono hasta que el owner lo incluye. Mismo lugar y estilo que publicar.
+        fields.collectionDevicesButton.hidden = !publishable;
+        fields.collectionDevicesButton.textContent = selectedCollection.feeds_devices_and_charades
+          ? "Quitar de Charadas y del teléfono"
+          : "Incluir en Charadas y en el teléfono";
         const sourceUrl = String(selectedCollection.source_url || "");
         fields.collectionDetailSource.hidden = !sourceUrl;
         fields.collectionDetailSource.href = sourceUrl || "#";
@@ -472,6 +484,71 @@ import { members } from "./admin-members.js";
           setClubFeedback("No pudimos cambiar el seguimiento. Volvé a intentar.", "error");
         } finally {
           fields.collectionFollowButton.disabled = false;
+        }
+      }
+
+      // IP8: publicar pide confirmar el aviso de origen que da el servidor; retirar no.
+      export async function toggleCollectionPublished() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const visibility = collection.visibility === "published" ? "private" : "published";
+        const send = (acknowledgeOrigin) => apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/visibility`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ visibility, acknowledge_origin: acknowledgeOrigin })
+        });
+        fields.collectionPublishButton.disabled = true;
+        try {
+          let response = await send(false);
+          let payload = await response.json();
+          if (response.status === 409 && payload.reason === "origin_acknowledgement_required") {
+            if (!window.confirm(`${payload.notice}\n\n¿Publicar «${collection.title}» en el Club?`)) return;
+            response = await send(true);
+            payload = await response.json();
+          }
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(visibility === "published"
+            ? "Colección publicada en el Club, con su aviso de origen."
+            : "La colección volvió a ser privada.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar la publicación. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionPublishButton.disabled = false;
+        }
+      }
+
+      export async function toggleCollectionDevices() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const enabled = !collection.feeds_devices_and_charades;
+        fields.collectionDevicesButton.disabled = true;
+        try {
+          const response = await apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/devices-and-charades`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled })
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(enabled
+            ? "La colección ya entra en Charadas y en el teléfono."
+            : "La colección salió de Charadas y del teléfono.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar Charadas y el teléfono. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionDevicesButton.disabled = false;
         }
       }
 

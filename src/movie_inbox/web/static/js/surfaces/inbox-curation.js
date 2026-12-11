@@ -353,6 +353,14 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           openInternalMergeComparator(selected);
           return;
         }
+        if (actionName === "merge-copies" && selected.file_join?.copies) {
+          openInternalMergeComparator(selected, { mode: "copies" });
+          return;
+        }
+        if (actionName === "merge-parts" && selected.file_join?.parts) {
+          openInternalMergeComparator(selected, { mode: "parts" });
+          return;
+        }
         if (actionName === "link-deferred") updateLinkCuration(selected, "deferred");
         if (actionName === "link-not-required") updateLinkCuration(selected, "not_required");
         if (actionName === "link-pending") updateLinkCuration(selected, "pending");
@@ -533,6 +541,7 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
         return {
           merge: "Combinación",
           merge_group: "Combinación grupal",
+          merge_parts: "Unión como partes",
           link_curation: "Referencia",
           duplicate_curation: "Duplicado",
           duplicate_group_curation: "Grupo de duplicados"
@@ -573,6 +582,15 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
         // [X12 C1] "same": an external id already says so, and one look confirms
         // it. "possible": only titles and corroboration, a real question.
         const certain = entry.level === "same";
+        // [X12 C5-bis] Offered only when every entry brings one file of its own.
+        const partsAction = entry.file_join?.parts
+          ? `<button class="quiet-action" type="button" data-curation-action="merge-parts">Unir como partes de la misma obra (CD1/CD2)</button>`
+          : "";
+        // [X12 C4-A] The same merge, worded as copies: every file is kept.
+        const fileCount = Number(entry.file_join?.file_count || 0);
+        const copiesAction = entry.file_join?.copies
+          ? `<button class="quiet-action" type="button" data-curation-action="merge-copies">Son copias de la misma obra: unir conservando los ${fileCount} archivos</button>`
+          : "";
         return `
           <header class="curation-case-heading">
             <div>
@@ -594,8 +612,12 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           <footer class="curation-actions">
             ${deferred
               ? `<button class="action-primary" type="button" data-curation-action="compare-duplicate">Comparar ${members.length} entradas</button>
+                 ${copiesAction}
+                 ${partsAction}
                  <button class="quiet-action" type="button" data-curation-action="duplicate-pending">Volver a pendientes</button>`
               : `<button class="action-primary" type="button" data-curation-action="compare-duplicate">Comparar ${members.length} entradas</button>
+                 ${copiesAction}
+                 ${partsAction}
                  <button class="quiet-action" type="button" data-curation-action="duplicate-not-duplicate">Ninguna es la misma obra</button>
                  <button class="quiet-action" type="button" data-curation-action="duplicate-deferred">Posponer</button>`}
           </footer>
@@ -651,15 +673,19 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           if (Array.isArray(item.local_files)) return localFilesText(item).trim();
           return String(item.local_files_count || 0);
         };
+        // La fuente se compara por su clave (`source`, la que manda el backend), no por
+        // sourceLabel(): dos fuentes sin etiqueta se muestran igual ("Sin fuente") y no
+        // son la misma [F5.4]. La etiqueta queda sólo para mostrar.
+        const sourceKey = (item) => String(item.source || "").trim();
         return fileSignal(left) === fileSignal(right)
-          && sourceLabel(left.source) === sourceLabel(right.source)
+          && sourceKey(left) === sourceKey(right)
           && formatDateTime(left.added_at) === formatDateTime(right.added_at);
       }
 
       export function curationThumb(item, large = false) {
         const className = large ? "curation-thumb large" : "curation-thumb";
         const title = item?.title || "Sin imagen";
-        const fallback = `<span class="${className} curation-thumb-placeholder" aria-hidden="true">${escapeHtml(title.slice(0, 18))}</span>`;
+        const fallback = `<span class="${className} curation-thumb-placeholder" aria-hidden="true">${escapeHtml(title.trim().charAt(0))}</span>`;
         if (!item?.page_image) return fallback;
         return `<span class="curation-thumb-frame ${large ? "large" : ""}">
           <img class="${className}" data-poster-image src="${escapeAttr(cachedImageSrc(item.page_image))}" alt="" loading="lazy" decoding="async">

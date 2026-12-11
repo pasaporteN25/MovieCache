@@ -1,4 +1,7 @@
 import { setupPeopleCases } from "../surfaces/people-cases.js";
+import { handleApiKeySubmit, handleApiKeyClick } from "../surfaces/admin-api-keys.js";
+import { initializeCharadesReview } from "../surfaces/charades-review.js";
+import { initializeLibrarySound, librarySound } from "./library-sound.js";
 import { initializeDevices } from "../surfaces/account-devices.js";
 import { handlePosterError, handlePosterLoad } from "./card.js";
 import { handleBackCoverImageError, handleBackCoverImageLoad } from "./back-cover-images.js";
@@ -16,7 +19,7 @@ import { addStreamingRegion, handleStreamingAction, loadStreamingConfiguration, 
 import { initializeCollectionFilterPanel, addCollectionFilterSelection, applyCollectionYearRange, changeCollectionMode, changeRandomScope, clearFilter, clearFilters, downloadCatalogExport, randomizeView, render, renderDatabaseMenu, resetViewOrder, setCatalogVisibleCount, setRandomOrder, showMoreCatalogItems, syncCollectionRoute, toggleCatalog, toggleCollectionFilter, toggleWatched } from "../surfaces/catalog-grid.js";
 import { addSearchResult, cancelExternalSearch, clearManualSearch, closeDescriptionDialog, dismissDuplicateReview, forceAddSearchResult, nextWikiReview, openSearchDescription, prepareManualMerge, previousWikiReview, renderManualResults, restoreDescriptionFocus, retryExternalSource, runSearch, showMoreCatalogResults, showMoreManualResults } from "../surfaces/catalog-search.js";
 import { clearMergeSelection, mergeItems, mergeSelected, toggleMergeSelection } from "../surfaces/merge-selection.js";
-import { addCollectionItems, addMissingCollectionItems, addSelectedCollectionItems, changeClubMode, changeCollectionSelection, closeCollectionDetail, closeSharedDetail, loadClub, openCollection, openSharedDetail, selectClubCatalog, showMoreClubItems, toggleCollectionFollow, toggleMissingCollectionSelection } from "../surfaces/club.js";
+import { addCollectionItems, addMissingCollectionItems, addSelectedCollectionItems, changeClubMode, changeCollectionSelection, closeCollectionDetail, closeSharedDetail, loadClub, openCollection, openSharedDetail, selectClubCatalog, showMoreClubItems, toggleCollectionDevices, toggleCollectionFollow, toggleCollectionPublished, toggleMissingCollectionSelection } from "../surfaces/club.js";
 import { activateHomeSection, activateHomeShelf, addHomeCollectionItem, focusHomeSearch, getHomePlaybackState, goToHomeCollection, handleHomeFurnitureWheel, handleHomeResize, moveHomeCategorySelector, moveHomeFurniture, moveHomeShelf, moveHomeShelfBay, openHomeCollectionDetail, refreshEditorialHome, returnHomeProgramming, scrollHomeFurniture, selectHomeCategory, selectHomeShelfEntry, syncHomeFurnitureControls } from "../surfaces/home.js";
 import { isTextEntryTarget } from "../surfaces/home-search.js";
 import { drawHomeRandom, includeUnavailableInHomeRandom, syncHomeRandomScope } from "../surfaces/home-random.js";
@@ -67,19 +70,19 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
           "save-editor": saveEditorChanges,
           "open-detail": () => openDetailFromTrigger(target, id),
           "open-shared-detail": () => openSharedDetail(id),
-          "open-home-collection-detail": () => openHomeCollectionDetail(target.dataset.key || "", target.dataset.source || ""),
+          "open-home-collection-detail": () => { librarySound.play("opening", event); openHomeCollectionDetail(target.dataset.key || "", target.dataset.source || ""); },
           "open-collection": () => openCollection(id),
           "toggle-collection-follow": () => toggleCollectionFollow(id),
           "add-collection-item": () => addCollectionItems([id]),
           "add-home-collection-item": () => addHomeCollectionItem(target.dataset.collectionId || "", id, target),
           "open-home-collection": () => goToHomeCollection(target.dataset.collectionId || id),
           "home-section-action": () => activateHomeSection(target.dataset.sectionId || ""),
-          "home-shelf-select": () => selectHomeShelfEntry(target.dataset.sectionId || "", target.dataset.entryKey || "", true),
+          "home-shelf-select": () => { if (selectHomeShelfEntry(target.dataset.sectionId || "", target.dataset.entryKey || "", true)) librarySound.play("selection", event); },
           "home-category-select": () => selectHomeCategory(target.dataset.sectionId || "", true),
           "home-shelf-scroll": () => scrollHomeFurniture(target.dataset.direction || "next"),
           "home-shelf-activate": () => activateHomeShelf(target.dataset.sectionId || "", true),
           "home-programming-return": () => returnHomeProgramming(true),
-          "open-detail-with-case-transition": () => openDetailWithCaseTransition(target, id),
+          "open-detail-with-case-transition": () => { if (target.closest("#homeView")) librarySound.play("opening", event); openDetailWithCaseTransition(target, id); },
           "home-empty-import": goToImports,
           "home-empty-club": goToClub,
           "refresh-home": refreshEditorialHome,
@@ -169,6 +172,7 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.privacyButton.addEventListener("click", openPrivacyDialog);
       fields.logoutButton.addEventListener("click", logout);
       initializeDevices();
+      initializeCharadesReview();
       fields.createMemberButton.addEventListener("click", openMemberDialog);
       fields.createLibraryButton.addEventListener("click", () => openLibraryDialog());
       fields.catalogExportActions.addEventListener("click", downloadCatalogExport);
@@ -194,6 +198,8 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.previewPublicPresentation.addEventListener("click", previewPublicPresentation);
       fields.publicPresentationList.addEventListener("click", handlePublicPresentationAction);
       fields.publicPresentationPreview.addEventListener("click", handlePublicPresentationAction);
+      document.querySelector("#apiKeysList").addEventListener("submit", handleApiKeySubmit);
+      document.querySelector("#apiKeysList").addEventListener("click", handleApiKeyClick);
       fields.streamingRegionForm.addEventListener("submit", addStreamingRegion);
       fields.saveStreamingPolicy.addEventListener("click", saveStreamingPolicy);
       fields.streamingRegionList.addEventListener("click", handleStreamingAction);
@@ -242,6 +248,8 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.clubLoadMore.addEventListener("click", showMoreClubItems);
       fields.backToCollections.addEventListener("click", closeCollectionDetail);
       fields.collectionFollowButton.addEventListener("click", toggleCollectionFollow);
+      fields.collectionPublishButton.addEventListener("click", toggleCollectionPublished);
+      fields.collectionDevicesButton.addEventListener("click", toggleCollectionDevices);
       fields.selectMissingCollectionItems.addEventListener("change", toggleMissingCollectionSelection);
       fields.collectionItems.addEventListener("change", changeCollectionSelection);
       fields.addCollectionSelection.addEventListener("click", addSelectedCollectionItems);
@@ -405,3 +413,5 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       window.closeDetail = closeDetail;
       window.openSearchDescription = openSearchDescription;
       window.getHomePlaybackState = getHomePlaybackState;
+
+initializeLibrarySound();

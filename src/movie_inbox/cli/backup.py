@@ -10,6 +10,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path, PurePosixPath
 
+from movie_inbox.infrastructure.api_key_store import is_api_key_file
+
 BACKUP_PREFIX = "movie-inbox-instance"
 REQUIRED_FILES = ("instance.db", "movie-inbox.db")
 
@@ -139,6 +141,11 @@ def backup_paths(source: Path, *, include_image_cache: bool) -> list[Path]:
     for path in source.rglob("*"):
         relative = path.relative_to(source)
         if not include_image_cache and relative.parts and relative.parts[0] == "image-cache":
+            continue
+        if is_api_key_file(path.name):
+            # [X13] A backup never carries a secret: after restoring, the owner
+            # types the key again. Skipped before the symlink check, so even a
+            # link in its place cannot drag a secret in or fail the backup.
             continue
         if path.is_symlink():
             raise ValueError(f"Instance backup refuses symbolic links: {path}")

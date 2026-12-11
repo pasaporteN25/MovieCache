@@ -87,6 +87,12 @@ contenedor desactiva TMDb. Los datos que TMDb aporte desde [F5.2] conservaran pr
 no se borraran silenciosamente al desactivar la fuente: la retirada sera una operacion
 explicita para no destruir correcciones o campos bloqueados del usuario.
 
+Como alternativa, el owner puede cargar el token desde el panel de administración [X13]:
+queda en `external-api-keys.json` dentro del volumen de datos, fuera de `instance.db` y
+fuera de los backups (ver [deployment.md](deployment.md#claves-de-api-cargadas-desde-el-panel-x13)).
+Si este secret está montado, el panel lo muestra como administrado por el servidor y no
+deja pisarlo.
+
 ## Respaldo offline de anime opcional
 
 El snapshot no forma parte de la imagen y Movie Inbox no lo descarga. El owner puede
@@ -435,6 +441,20 @@ ejecutan al abrir las bases; nunca se debe reemplazar el volumen por el filesyst
 imagen. Una actualizacion normal no borra datos, pero antes de cambiar de version se
 recomienda crear el snapshot completo anterior y comprobar que el directorio contiene
 al menos `movie-inbox.db` e `instance.db`. No usar `docker compose down --volumes`.
+
+**Al pasar de 0.10.0 a 0.11.0 el backup es obligatorio, no sólo recomendado.** Al abrirse,
+`instance.db` migra del esquema v23 al v28 y `movie-inbox.db` del v6 al v7, y las
+exportaciones JSON pasan de v10 a v11. La 0.10.0 no abre ninguno de esos formatos
+después. Antes del `git pull`:
+
+```bash
+bash scripts/docker-backup.sh
+```
+
+Verificá el archivo con `backup verify` (ver «Backups automaticos»). Para volver a la
+0.10.0 hay que restaurar ese backup, porque la base migrada no se puede abrir con la
+versión anterior. Restauralo en la misma ruta: `instance.db` guarda rutas absolutas y en
+otra ubicación no arranca.
 
 ## Limites de este incremento
 

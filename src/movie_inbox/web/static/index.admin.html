@@ -15,6 +15,7 @@
           <a href="#adminPublicPresentations">Carteleras públicas</a>
           <a href="#adminDatabase">Base de datos</a>
           <a href="#adminExternal">Fuentes externas</a>
+          <a href="#adminApiKeys">Claves de API</a>
           <a href="#adminStreaming">Plataformas</a>
           <a href="#adminMatching">Matching y duplicados</a>
         </nav>
@@ -152,6 +153,15 @@
             </div>
           </div>
           <div id="databaseExternalPanel" class="db-panel admin-db-panel"></div>
+        </section>
+
+        <section id="adminApiKeys" class="admin-section" aria-labelledby="adminApiKeysTitle">
+          <div class="admin-section-heading"><div>
+            <h3 id="adminApiKeysTitle">Claves de API</h3>
+            <p>Credenciales de fuentes externas para esta instancia. Al restaurar un backup hay que volver a cargarlas.</p>
+          </div></div>
+          <p id="apiKeysFeedback" class="admin-inline-feedback" role="status" aria-live="polite" hidden></p>
+          <div id="apiKeysList"><p class="member-list-empty">Abrí Administrar para consultar las claves.</p></div>
         </section>
 
         <section id="adminStreaming" class="admin-section" aria-labelledby="adminStreamingTitle">

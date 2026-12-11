@@ -21,6 +21,7 @@ from movie_inbox.cli import (
     pairing_pin,
     scan_library,
     search_lab,
+    tls,
 )
 from movie_inbox.web import server
 
@@ -49,6 +50,10 @@ COMMANDS: dict[str, tuple[Command, str]] = {
     "pairing-pin": (
         pairing_pin.main,
         "Print the certificate pin a phone checks when pairing.",
+    ),
+    "tls": (
+        tls.main,
+        "Issue a self-signed HTTPS certificate for a home network.",
     ),
     "imdb-dataset": (
         imdb_dataset.main,

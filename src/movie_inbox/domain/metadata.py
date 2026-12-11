@@ -69,7 +69,7 @@ def normalize_local_files(
         relative_path = str(row.get("relative_path") or path).strip().replace("\\", "/")
         if not path and not name:
             continue
-        key = f"{library_id}:{relative_path or path or name}".casefold()
+        key = _local_file_key(library_id, relative_path or path or name)
         if key in seen:
             continue
         seen.add(key)
@@ -117,6 +117,18 @@ def normalize_local_files(
             }
         )
     return normalized
+
+
+def local_file_key(row: Mapping[str, Any]) -> str:
+    """The identity `normalize_local_files` deduplicates a normalized file row by."""
+    return _local_file_key(
+        str(row.get("library_id") or ""),
+        str(row.get("relative_path") or row.get("path") or row.get("name") or ""),
+    )
+
+
+def _local_file_key(library_id: str, location: str) -> str:
+    return f"{library_id}:{location}".casefold()
 
 
 def merge_local_files(primary: Any, secondary: Any) -> list[dict[str, Any]]:

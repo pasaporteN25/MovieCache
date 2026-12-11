@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import html
 import unicodedata
+from functools import lru_cache
 from typing import Any
 
 VALID_KINDS = ("pelicula", "serie", "anime", "documental")
@@ -18,7 +19,14 @@ def normalize_search_text(value: Any) -> str:
     Japanese and other scripts keep their meaningful characters instead of
     collapsing to an empty key.
     """
-    text = unicodedata.normalize("NFKC", html.unescape(str(value or ""))).casefold()
+    return _fold_search_text(str(value or ""))
+
+
+# Catalog matching and search fold the same titles over and over; the result
+# depends only on the string, so it is safe to remember.
+@lru_cache(maxsize=65536)
+def _fold_search_text(value: str) -> str:
+    text = unicodedata.normalize("NFKC", html.unescape(value)).casefold()
     folded: list[str] = []
     for character in text:
         decomposition = unicodedata.normalize("NFD", character)

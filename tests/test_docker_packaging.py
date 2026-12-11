@@ -14,7 +14,7 @@ class DockerPackagingTests(unittest.TestCase):
         mypy_configuration = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
 
         for script in (powershell, shell):
-            self.assertIn(".[test,dev]", script)
+            self.assertIn(".[test,dev,tls]", script)
             self.assertIn("ruff check src scripts tests", script)
             self.assertIn("ruff format --check src scripts tests", script)
 
@@ -37,6 +37,11 @@ class DockerPackagingTests(unittest.TestCase):
         self.assertIn('install -d "/media/library/disco${slot}"', dockerfile)
         self.assertIn("HEALTHCHECK ", dockerfile)
         self.assertIn('ENTRYPOINT ["movie-inbox"]', dockerfile)
+        # `movie-inbox tls init` has to run inside the image, and the health
+        # check has to survive the instance switching to HTTPS.
+        self.assertIn('".[tls]"', dockerfile)
+        self.assertIn('"movie-inbox[tls]"', dockerfile)
+        self.assertIn("'https'", dockerfile)
 
     def test_compose_keeps_state_persistent_and_media_read_only(self) -> None:
         compose = (ROOT / "compose.yaml").read_text(encoding="utf-8")
@@ -54,6 +59,9 @@ class DockerPackagingTests(unittest.TestCase):
         # [B2.4]: how Wikimedia can reach whoever runs the instance -- optional.
         self.assertIn("--operator-contact", compose)
         self.assertIn("MOVIE_INBOX_OPERATOR_CONTACT:-}", compose)
+        # TLS is opt-in through .env; empty values keep plain HTTP.
+        self.assertIn("- --ssl-certfile\n      - ${MOVIE_INBOX_SSL_CERTFILE:-}", compose)
+        self.assertIn("- --ssl-keyfile\n      - ${MOVIE_INBOX_SSL_KEYFILE:-}", compose)
         self.assertIn("MOVIE_INBOX_IMAGE_WARM_MODE:-after-access", compose)
         self.assertIn("MOVIE_INBOX_IMAGE_WARM_INTERVAL_SECONDS:-3", compose)
         self.assertIn("movie-inbox-backup:", compose)
@@ -81,6 +89,8 @@ class DockerPackagingTests(unittest.TestCase):
         self.assertIn("MOVIE_INBOX_BACKUP_RETENTION_DAYS=14", environment)
         self.assertIn("MOVIE_INBOX_PUBLIC_PRESENTATION_ORIGIN=", environment)
         self.assertIn("MOVIE_INBOX_OPERATOR_CONTACT=", environment)
+        self.assertIn("MOVIE_INBOX_SSL_CERTFILE=\n", environment)
+        self.assertIn("MOVIE_INBOX_SSL_KEYFILE=\n", environment)
         self.assertNotIn("MOVIE_INBOX_OWNER_PASSWORD=", environment)
 
     def test_nginx_templates_keep_private_and_capability_routes_separate(self) -> None:

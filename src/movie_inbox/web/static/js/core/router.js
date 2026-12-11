@@ -1,3 +1,4 @@
+import { loadApiKeys } from "../surfaces/admin-api-keys.js";
 import { closeDetail, openDetail, selectedDetailId } from "./detail.js";
 import { fields } from "./fields.js";
 import { API_TOKEN, apiFetch } from "./http.js";
@@ -102,10 +103,10 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
         await loadCurrentInbox();
       }
 
-      export async function goToImports() {
+      export async function goToImports(options = {}) {
         await setInboxMode("imports", { loadData: false });
         showView("inbox");
-        await loadCurrentInbox();
+        await loadCurrentInbox(options);
       }
 
       export async function goToClub() {
@@ -117,7 +118,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
 
       export function goToAdmin(options = {}) {
         showView("admin", options);
-        Promise.all([loadMembers(), loadLibraries(), loadImageCacheStatus(), loadPublicPresentations(), loadStreamingConfiguration()]);
+        Promise.all([loadMembers(), loadLibraries(), loadImageCacheStatus(), loadPublicPresentations(), loadStreamingConfiguration(), loadApiKeys()]);
       }
 
       export function showView(view, options = {}) {
@@ -305,7 +306,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           }
         }
         fields.query.value = query;
-        if (query.length >= 2 && query !== activeQuery) {
+        if (query && query !== activeQuery) {
           await runSearch({ updateHistory: false });
           if (window.location.href !== restoringUrl) return;
         } else if (!query && activeQuery) {
@@ -317,7 +318,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           });
         } else {
           render();
-          setSearchState(query.length >= 2 ? "results" : "idle", query.length >= 2 ? collectionSearchMessage() : "");
+          setSearchState(query ? "results" : "idle", query ? collectionSearchMessage() : "");
         }
         if (movieId && items.some((item) => item.id === movieId) && movieId !== selectedDetailId) {
           openDetail(movieId, { updateHistory: false, presentation: requestedView === "catalog" ? "back-cover" : "dossier" });
@@ -345,5 +346,6 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           loadMembers();
           loadPublicPresentations();
           loadStreamingConfiguration();
+          loadApiKeys();
         }
       }

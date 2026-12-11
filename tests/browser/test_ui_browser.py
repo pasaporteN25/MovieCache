@@ -595,9 +595,10 @@ class BrowserInterfaceTests(unittest.TestCase):
         self._open_and_wait_for_catalog(page)
 
         self.assertTrue(page.locator(".spotlight-stage.is-empty").is_visible())
-        self.assertIn(
-            "la pantalla espera una obra disponible",
-            page.locator(".spotlight-stage.is-empty").inner_text().casefold(),
+        self.assertEqual(page.locator("#homeConsultation").inner_text().strip(), "")
+        self.assertEqual(
+            page.locator("#homeSearchSlot label").inner_text(),
+            "Buscá la primera película que querés recordar",
         )
         self.assertEqual(page.locator("[data-playlist-entry]").count(), 0)
         self.assertTrue(page.locator("#homeEmpty").is_visible())
@@ -885,7 +886,7 @@ class BrowserInterfaceTests(unittest.TestCase):
         )
         self._open_and_wait_for_catalog(page)
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
-        for width, height in ((1280, 720), (1440, 900), (1920, 1080)):
+        for width, height in ((1280, 1280), (1440, 1280), (1920, 1280)):
             page.set_viewport_size({"width": width, "height": height})
             metrics = page.evaluate(probe)
             # IP3: sin tabla de programación ni consola; buscador a la izquierda, un único
@@ -949,6 +950,27 @@ class BrowserInterfaceTests(unittest.TestCase):
             "=== 'Tu selección'"
         )
         self.assertEqual(page.locator(".spotlight-selector").count(), 1)
+
+    def test_home_low_desktop_fits_spine_and_tall_desktop_preserves_geometry(self) -> None:
+        page = self.page
+        self._open_and_wait_for_catalog(page)
+        probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
+        for width, height in ((1280, 800), (1440, 900), (1920, 950), (1920, 1280)):
+            with self.subTest(width=width, height=height):
+                page.set_viewport_size({"width": width, "height": height})
+                spine = page.locator(".home-shelf-tape").first.bounding_box()
+                self.assertIsNotNone(spine)
+                self.assertAlmostEqual(page.evaluate(probe)["contactGap"], 2, delta=1)
+                if height < 1000:
+                    self.assertGreaterEqual(spine["y"], 0)
+                    self.assertLessEqual(spine["y"] + spine["height"], height)
+                else:
+                    poster_width = page.locator(".spotlight-layout").evaluate(
+                        "element => parseFloat("
+                        "getComputedStyle(element).gridTemplateColumns.split(' ').pop())"
+                    )
+                    self.assertAlmostEqual(poster_width, 1920 * 0.163, delta=1)
+                    self.assertAlmostEqual(spine["height"], 348, delta=1)
 
     def test_home_typography_is_local_scoped_and_works_with_csp(self) -> None:
         # Fresh context: exercise the real CSP, not the shared bypass used by other tests.
@@ -1077,7 +1099,7 @@ class BrowserInterfaceTests(unittest.TestCase):
         )
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
         for width in (1280, 1440, 1920, 390, 320):
-            page.set_viewport_size({"width": width, "height": 900})
+            page.set_viewport_size({"width": width, "height": 1280})
             metrics = page.evaluate(probe)
             self.assertLessEqual(metrics["overflow"], 1, metrics)
             # Desktop gives the space of the retired Videoteca row to the spines.
@@ -1277,11 +1299,8 @@ class BrowserInterfaceTests(unittest.TestCase):
             sections: document.querySelector('#homeSections')?.getBoundingClientRect().height || 0
         })"""
         viewport_metrics = page.evaluate(home_metrics)
-        # DESIGN.md (U4.2c) replaced U2-R.6's "viewport + 320" budget. Desde IP3 el mostrador
-        # ya no reserva alto fijo: lo fija el póster (248 px de ancho a 1280 => 395 px de
-        # alto) más el marco de la abertura, y Home no se comprime para entrar en 720 px.
+        # Decisión del owner 2026-12-10: el mostrador se compacta en escritorios bajos.
         self.assertGreater(viewport_metrics["page"], viewport_metrics["viewport"])
-        self.assertGreaterEqual(viewport_metrics["spotlight"], 395, viewport_metrics)
         blocks = sum(
             viewport_metrics[name] for name in ("header", "spotlight", "categories", "sections")
         )
@@ -1291,9 +1310,9 @@ class BrowserInterfaceTests(unittest.TestCase):
         page.set_viewport_size({"width": 1280, "height": 1000})
         page.wait_for_timeout(150)
         taller_metrics = page.evaluate(home_metrics)
-        self.assertGreaterEqual(
+        self.assertLessEqual(
             viewport_metrics["spotlight"],
-            taller_metrics["spotlight"] - 1,
+            taller_metrics["spotlight"] + 1,
             (viewport_metrics, taller_metrics),
         )
 
@@ -1887,7 +1906,7 @@ class BrowserInterfaceTests(unittest.TestCase):
             "document.querySelector('#homeSectionPanel').dataset.source === 'shelf'"
         )
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
-        for width, height in ((1280, 720), (1440, 900), (1920, 1080)):
+        for width, height in ((1280, 1280), (1440, 1280), (1920, 1280)):
             with self.subTest(viewport=(width, height)):
                 page.set_viewport_size({"width": width, "height": height})
                 metrics = page.evaluate(probe)
@@ -3062,15 +3081,26 @@ class BrowserInterfaceTests(unittest.TestCase):
         page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
         page.wait_for_function("document.activeElement.dataset.homeFocus === 'consultation-poster'")
 
-        # The back cover has no visible frame or close button for pointer users: the
-        # button keeps its accessible name, and a click beside the case closes it.
+        # Decisión del owner 2026-12-10: el cierre también es visible en escritorio;
+        # un click fuera de la caja sigue cerrándola.
         view_more.click()
         page.wait_for_selector("#detailDrawer[open]")
         close = page.locator("#closeDetail")
         self.assertEqual(close.get_attribute("aria-label") or close.text_content(), "Cerrar")
-        self.assertEqual(close.evaluate("element => getComputedStyle(element).opacity"), "0")
+        self.assertEqual(close.evaluate("element => getComputedStyle(element).opacity"), "1")
+        close_box = close.bounding_box()
+        self.assertGreaterEqual(close_box["width"], 32)
+        self.assertGreaterEqual(close_box["height"], 32)
+        page.keyboard.press("Tab")
+        close.focus()
+        outline = close.evaluate("element => getComputedStyle(element).outlineStyle")
+        self.assertNotEqual(outline, "none")
         case_box = page.locator("#detailDrawer .vhs-back-cover-shell").bounding_box()
         page.mouse.click(case_box["x"] + case_box["width"] + 40, case_box["y"] + 200)
+        page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
+        view_more.click()
+        page.wait_for_selector("#detailDrawer[open]")
+        close.click()
         page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
 
     def test_ficha_description_dialog_focus_and_naming(self) -> None:
@@ -3465,6 +3495,246 @@ class BrowserInterfaceTests(unittest.TestCase):
         self.assertEqual(
             page.locator(".curation-queue-item.selected").get_attribute("data-curation-case"),
             "operation-2",
+        )
+
+    def _route_file_join_case(
+        self, page, file_join: dict[str, Any], history: list[dict[str, Any]]
+    ) -> list[dict[str, Any]]:
+        """[X12 C4-A / C5-bis] One duplicate case whose two entries bring a file each.
+
+        Returns the list the merge requests land in."""
+        availability = {"effective": True, "manual": True, "server": False, "file_count": 1}
+        disc_a: dict[str, Any] = {
+            "id": "lawrence-a",
+            "ref": "lawrence-a::catalog.json",
+            "source_file": "catalog.json",
+            "title": "Lawrence of Arabia",
+            "year": "1962",
+            "kind": "pelicula",
+            "source": "imdb",
+            "added_at": "2026-08-24T01:00:00Z",
+            "status": "watched",
+            "en_catalogo": True,
+            "local_files": [{"name": "Lawrence CD2.avi", "path": "Lawrence CD2.avi", "part": ""}],
+            "_availability": availability,
+        }
+        disc_b = {
+            **disc_a,
+            "id": "lawrence-b",
+            "ref": "lawrence-b::catalog.json",
+            "status": "to_watch",
+            "en_catalogo": False,
+            "local_files": [{"name": "Lawrence CD1.avi", "path": "Lawrence CD1.avi", "part": ""}],
+        }
+        case = {
+            "id": "duplicate-lawrence",
+            "type": "duplicate",
+            "status": "pending",
+            "level": "same",
+            "basis": "title_year",
+            "members": [disc_a, disc_b],
+            "evidence": ["Mismo título y año"],
+            "file_join": file_join,
+        }
+        references = [disc_a["ref"], disc_b["ref"]]
+        compare_payload = {
+            "group": True,
+            "members": [
+                {
+                    **member,
+                    "local_files_count": 1,
+                    "reference": {"id": member["id"], "source_file": member["source_file"]},
+                }
+                for member in (disc_a, disc_b)
+            ],
+            "fields": [
+                {
+                    "key": "status",
+                    "label": "Estado personal",
+                    "group": "personal",
+                    "strategy": "scalar",
+                    "protected": True,
+                    "locked": False,
+                    "different": True,
+                    "allowed": references,
+                    "default_choice": "",
+                    "required": True,
+                    "values": [
+                        {"member_ref": disc_a["ref"], "value": "watched"},
+                        {"member_ref": disc_b["ref"], "value": "to_watch"},
+                    ],
+                }
+            ],
+            "groups": [{"key": "personal", "label": "Registro personal"}],
+            "survivor_ref": disc_a["ref"],
+            "can_select_survivor": True,
+            "different_count": 1,
+            "review_id": "browser-file-join",
+            "file_join": {
+                "parts": bool(file_join.get("parts")),
+                "copies": bool(file_join.get("copies")),
+                "file_count": 2,
+                "order": [disc_b["ref"], disc_a["ref"]] if file_join.get("parts") else [],
+                "files": [
+                    {
+                        "ref": disc_a["ref"],
+                        "name": "Lawrence CD2.avi",
+                        "part": "",
+                        "detected_part": "2",
+                    },
+                    {
+                        "ref": disc_b["ref"],
+                        "name": "Lawrence CD1.avi",
+                        "part": "",
+                        "detected_part": "1",
+                    },
+                ],
+            },
+        }
+        merge_requests: list[dict[str, Any]] = []
+
+        def merge(route) -> None:
+            merge_requests.append(route.request.post_data_json)
+            route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "ok": True,
+                        "reason": "merged",
+                        "item": disc_a,
+                        "operation": {"id": "merge-1", "action": "merge_parts", "can_undo": True},
+                    }
+                ),
+            )
+
+        page.route(
+            "**/api/curation/history?*",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps({"operations": history, "count": len(history)}),
+            ),
+        )
+        page.route(
+            "**/api/curation/compare",
+            lambda route: route.fulfill(
+                status=200, content_type="application/json", body=json.dumps(compare_payload)
+            ),
+        )
+        page.route("**/api/curation/merge", merge)
+        page.route(
+            "**/api/curation",
+            lambda route: route.fulfill(
+                status=200,
+                content_type="application/json",
+                body=json.dumps(
+                    {
+                        "cases": [case],
+                        "counts": {"pending": 1, "duplicates": 1, "missing_link": 0, "deferred": 0},
+                    }
+                ),
+            ),
+        )
+        self._open_and_wait_for_catalog(page)
+        click_desktop_menu_action(page, "inbox")
+        page.wait_for_selector("#inboxView:not([hidden])")
+        page.locator('[data-curation-case="duplicate-lawrence"]').click()
+        return merge_requests
+
+    def test_curation_joins_two_entries_as_the_parts_of_one_copy(self) -> None:
+        page = self.page
+        history = [
+            {
+                "id": "operation-parts",
+                "action": "merge_parts",
+                "label": "Partes de Lawrence of Arabia: 2 archivos",
+                "created_at": "2026-12-10T02:00:00Z",
+                "status": "applied",
+                "can_undo": True,
+                "mode": "persistent",
+                "summary": {"part_count": 2},
+            }
+        ]
+        merge_requests = self._route_file_join_case(page, {"parts": True}, history)
+
+        page.get_by_role("button", name="Unir como partes de la misma obra (CD1/CD2)").click()
+        page.wait_for_selector("#mergeComparatorDialog[open]")
+        page.wait_for_function(
+            "document.querySelector('#mergeComparatorDialog').dataset.loading === 'false'"
+        )
+        self.assertIn("partes", page.locator("#mergeComparatorSubtitle").inner_text())
+        confirm = page.locator("#confirmReviewedMerge")
+        self.assertEqual(confirm.text_content(), "Unir como 2 partes")
+        # The names propose the order: the second entry holds CD1.
+        part_a = '[data-merge-part-choice="lawrence-a::catalog.json"]'
+        part_b = '[data-merge-part-choice="lawrence-b::catalog.json"]'
+        self.assertTrue(page.locator(f'{part_a}[value="2"]').is_checked())
+        self.assertTrue(page.locator(f'{part_b}[value="1"]').is_checked())
+        # A different personal status still has to be chosen by hand.
+        self.assertTrue(confirm.is_disabled())
+        page.locator('[data-merge-choice="status"][value="lawrence-a::catalog.json"]').check()
+        self.assertTrue(confirm.is_enabled())
+        # The same part twice blocks the join until the order is whole again.
+        page.locator(f'{part_a}[value="1"]').check()
+        self.assertTrue(confirm.is_disabled())
+        self.assertEqual(
+            page.locator("#mergeDecisionStatus").text_content(),
+            "Cada parte tiene que usarse una sola vez",
+        )
+        page.locator(f'{part_b}[value="2"]').check()
+        self.assertTrue(confirm.is_enabled())
+        confirm.click()
+        page.wait_for_function("!document.querySelector('#mergeComparatorDialog').open")
+
+        self.assertEqual(len(merge_requests), 1)
+        self.assertEqual(
+            merge_requests[0]["parts"], ["lawrence-a::catalog.json", "lawrence-b::catalog.json"]
+        )
+        self.assertEqual(merge_requests[0]["choices"]["status"], "lawrence-a::catalog.json")
+        page.wait_for_function(
+            "(document.querySelector('#curationFeedback')?.textContent || '')"
+            ".includes('unidas como partes')"
+        )
+        page.locator('[data-curation-filter="history"]').click()
+        self.assertIn("Unión como partes", page.locator("#curationDetail").text_content() or "")
+
+    def test_curation_merges_copies_keeping_every_file(self) -> None:
+        page = self.page
+        merge_requests = self._route_file_join_case(
+            page, {"parts": False, "copies": True, "file_count": 2}, []
+        )
+        # Without one single file per entry, only the copies wording is offered.
+        self.assertEqual(
+            page.get_by_role("button", name="Unir como partes de la misma obra (CD1/CD2)").count(),
+            0,
+        )
+        page.get_by_role(
+            "button", name="Son copias de la misma obra: unir conservando los 2 archivos"
+        ).click()
+        page.wait_for_selector("#mergeComparatorDialog[open]")
+        page.wait_for_function(
+            "document.querySelector('#mergeComparatorDialog').dataset.loading === 'false'"
+        )
+        subtitle = page.locator("#mergeComparatorSubtitle").inner_text()
+        self.assertIn("Son copias de la misma obra", subtitle)
+        self.assertIn("Vista o por ver se elige una sola vez", subtitle)
+        self.assertIn("«en catálogo» queda en sí si alguna copia lo estaba", subtitle)
+        confirm = page.locator("#confirmReviewedMerge")
+        self.assertEqual(confirm.text_content(), "Unir conservando 2 archivos")
+        self.assertEqual(page.locator("[data-merge-part-choice]").count(), 0)
+        self.assertTrue(confirm.is_disabled())
+        page.locator('[data-merge-choice="status"][value="lawrence-b::catalog.json"]').check()
+        confirm.click()
+        page.wait_for_function("!document.querySelector('#mergeComparatorDialog').open")
+
+        self.assertEqual(len(merge_requests), 1)
+        # The same merge as ever: no parts, no new data.
+        self.assertNotIn("parts", merge_requests[0])
+        self.assertEqual(merge_requests[0]["choices"]["status"], "lawrence-b::catalog.json")
+        page.wait_for_function(
+            "(document.querySelector('#curationFeedback')?.textContent || '')"
+            ".includes('Copias unidas')"
         )
 
     def test_catalog_compare_mode_refine_keeps_external_pick_and_searches_local_only(self) -> None:

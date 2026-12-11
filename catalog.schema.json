@@ -6,7 +6,7 @@
   "required": ["schema_version", "items"],
   "properties": {
     "schema_version": {
-      "const": 10
+      "const": 11
     },
     "items": {
       "type": "array",
@@ -151,10 +151,14 @@
             "type": "object",
             "required": ["status", "updated_at"],
             "properties": {
-              "status": {"enum": ["deferred", "not_duplicate"]},
+              "status": {"enum": ["deferred", "not_duplicate", "related"]},
+              "relation": {"enum": ["parts", "seasons", "cuts"]},
               "updated_at": {"type": "string"}
             },
-            "additionalProperties": false
+            "additionalProperties": false,
+            "if": {"properties": {"status": {"const": "related"}}},
+            "then": {"required": ["relation"]},
+            "else": {"not": {"required": ["relation"]}}
           }
         },
         "curation_updated_at": {"type": "string"},

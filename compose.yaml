@@ -42,6 +42,12 @@ services:
       - ${MOVIE_INBOX_OPERATOR_CONTACT:-}
       - --library-root
       - /media/library
+      # Empty by default: plain HTTP, as before. Set both to serve HTTPS on a
+      # home network (`movie-inbox tls init`, docs/deployment.md).
+      - --ssl-certfile
+      - ${MOVIE_INBOX_SSL_CERTFILE:-}
+      - --ssl-keyfile
+      - ${MOVIE_INBOX_SSL_KEYFILE:-}
       - --no-open
     ports:
       - "${MOVIE_INBOX_BIND_ADDRESS:-127.0.0.1}:${MOVIE_INBOX_PORT:-8765}:8765"
