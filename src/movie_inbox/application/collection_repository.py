@@ -29,6 +29,10 @@ class CollectionRepository(Protocol):
 
     def set_following(self, user_id: str, collection_id: str, following: bool) -> bool: ...
 
+    def set_owned_visibility(
+        self, owner_user_id: str, collection_id: str, visibility: str
+    ) -> bool: ...
+
     def get_by_derived_library_id(self, library_id: str) -> CuratedCollection | None: ...
 
     def upsert_derived_collection(

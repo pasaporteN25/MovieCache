@@ -48,6 +48,24 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   redirigida o es un desafío, responde un error con nombre en lugar de una lista vacía.
   El nombre del tema nunca entra al matching.
 
+- Importar un tema de FilmAffinity como colección privada [IP8]. En la tarjeta de tema
+  del buscador de Inicio, el owner (sólo él) tiene «Importar como colección»:
+  `POST /api/imports/filmaffinity-topic` lee hasta 90 fichas (`limit`, 150 como máximo;
+  un pedido por página, al menos 2 s entre pedidos, reusa las páginas que la vista
+  previa ya guardó) y arma un borrador de importación normal, que se revisa en la
+  Bandeja con la clasificación, «Crear colección privada» e «Importar selección» de
+  siempre. Cada ítem es `filmaffinity:filmNNN` con título, año, tipo y enlace a la
+  ficha: sin pósters, notas medias, sinopsis, director ni reparto, y nunca
+  `en_catalogo` ni `_availability`. Una ficha sin año queda en «Revisar»; el nombre del
+  tema y el director no deciden identidad. La colección queda privada, ordenada por año,
+  enlaza al tema y su descripción declara el origen y que la lista es incompleta. Si
+  FilmAffinity corta a mitad (429, desafío anti-bot, formato cambiado), el borrador
+  guarda lo leído y queda marcado «(parcial)»; si corta en la primera página no se crea
+  nada. Reimportar el mismo tema crea otro borrador y avisa «Ya importaste este tema»,
+  sin fusionar. Publicarla en el Club es una acción explícita del owner
+  (`POST /api/collections/{id}/visibility`, botón «Publicar en el Club»), que responde
+  409 con el aviso de origen hasta que se confirma.
+
 ### Cambiado
 
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección

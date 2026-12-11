@@ -176,6 +176,32 @@ class SqliteCollectionRepository:
                     f"Cannot update collection follow in: {self.path}"
                 ) from error
 
+    def set_owned_visibility(self, owner_user_id: str, collection_id: str, visibility: str) -> bool:
+        """[IP8] Publish or withdraw one of the owner's own, non-built-in collections.
+
+        Library-derived collections ([P2]) keep their own switch and are never
+        touched here.
+        """
+
+        if visibility not in {"private", "published"}:
+            raise ValueError(f"Invalid collection visibility: {visibility}")
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    cursor = connection.execute(
+                        """UPDATE curated_collections SET visibility = ?, updated_at = ?
+                        WHERE id = ? AND owner_user_id = ? AND built_in = 0
+                            AND derived_library_id IS NULL""",
+                        (visibility, _utc_now(), collection_id, owner_user_id),
+                    )
+                    connection.commit()
+                    return cursor.rowcount > 0
+            except sqlite3.Error as error:
+                raise CollectionRepositoryError(
+                    f"Cannot change collection visibility in: {self.path}"
+                ) from error
+
     def get_by_derived_library_id(self, library_id: str) -> CuratedCollection | None:
         with self._thread_lock:
             try:
