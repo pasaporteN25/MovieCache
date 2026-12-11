@@ -102,10 +102,10 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
         await loadCurrentInbox();
       }
 
-      export async function goToImports() {
+      export async function goToImports(options = {}) {
         await setInboxMode("imports", { loadData: false });
         showView("inbox");
-        await loadCurrentInbox();
+        await loadCurrentInbox(options);
       }
 
       export async function goToClub() {

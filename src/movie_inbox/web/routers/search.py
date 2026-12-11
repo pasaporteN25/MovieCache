@@ -122,7 +122,7 @@ def search(
 
 TOPIC_PREVIEW_PATH = "/api/external/filmaffinity-topic"
 
-_TOPIC_ERROR_STATUS = {
+TOPIC_ERROR_STATUS = {
     "not_a_topic": 400,
     "page_out_of_range": 400,
     "rate_limited": 429,
@@ -175,7 +175,7 @@ def filmaffinity_topic_preview(
                 "retry_after_seconds": error.retry_after_seconds,
                 "link": _topic_link_payload(link),
             },
-            status_code=_TOPIC_ERROR_STATUS.get(error.code, 502),
+            status_code=TOPIC_ERROR_STATUS.get(error.code, 502),
             headers=headers,
         )
     payload["link"] = _topic_link_payload(link)

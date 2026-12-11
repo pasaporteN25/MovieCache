@@ -4,8 +4,20 @@ from __future__ import annotations
 
 import unittest
 from typing import Any
+from unittest.mock import patch
 
+from movie_inbox.external.filmaffinity import FilmAffinityAdapter
+from movie_inbox.external.registry import ExternalSourceService
 from tests.browser import test_home_search as home
+from tests.filmaffinity_topic_fixtures import (
+    LAST_PAGE_HTML,
+    PAGE_1_HTML,
+    PAGE_1_URL,
+    PAGE_2_HTML,
+    PAGE_2_URL,
+    PAGE_3_URL,
+)
+from tests.test_external_filmaffinity_topics import RecordedPages
 
 COMBOBOX = home.COMBOBOX
 
@@ -136,4 +148,84 @@ class HomeTopicTests(unittest.TestCase):
         self.assertIn("Esperá para reintentar.", self.page.locator(".hs-warning").inner_text())
         self.page.wait_for_function(
             "document.querySelector('.hs-warning')?.textContent.includes('(2 s)')"
+        )
+
+
+class HomeTopicImportTests(unittest.TestCase):
+    """IP8: «Importar como colección» de punta a punta, contra el servidor real.
+
+    FilmAffinity no se consulta: las páginas grabadas reemplazan la descarga en el
+    servidor de prueba (que corre en este mismo proceso) y la pausa entre páginas
+    se anula."""
+
+    _home: Any = home.HomeSearchTests
+    setUpClass: Any = classmethod(_home.setUpClass.__func__)
+    tearDownClass: Any = classmethod(_home.tearDownClass.__func__)
+    open_home = _home.open_home
+    type_query = _home.type_query
+    page: Any
+
+    def setUp(self) -> None:
+        self._home.setUp(self)
+        recorded = RecordedPages(
+            {PAGE_1_URL: PAGE_1_HTML, PAGE_2_URL: PAGE_2_HTML, PAGE_3_URL: LAST_PAGE_HTML}
+        )
+        for patcher in (
+            patch(
+                "movie_inbox.infrastructure.external_catalog.EXTERNAL_SOURCES",
+                ExternalSourceService([FilmAffinityAdapter()]),
+            ),
+            patch("movie_inbox.external.filmaffinity.fetch_text_and_final_url", recorded),
+            patch("movie_inbox.web.routers.imports.pause_between_topic_pages"),
+        ):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def tearDown(self) -> None:
+        self._home.tearDown(self)
+
+    def test_owner_imports_a_topic_as_a_private_collection_and_publishes_it(self) -> None:
+        self.open_home()
+        self.type_query("https://www.filmaffinity.com/es/movietopic.php?topic=149274")
+        self.page.wait_for_selector(".hs-topic-row")
+        self.page.locator(".hs-topic-import").click()
+        self.page.wait_for_selector("#importReviewPanel:not([hidden])")
+        self.page.wait_for_function(
+            "document.querySelector('#importReviewTitle')?.textContent"
+            " === 'Tema FilmAffinity: Ajedrez'"
+        )
+        self.assertIn("Tema de FilmAffinity", self.page.locator("#importReviewMeta").inner_text())
+        self.assertEqual(
+            self.page.locator("#importCollectionDestination").get_attribute("aria-pressed"),
+            "true",
+        )
+        self.assertEqual(self.page.locator("#importPreviewRows tr").count(), 7)
+        self.page.locator("#applyImport").click()
+        self.page.wait_for_selector("[data-open-import-collection]")
+        self.page.locator("[data-open-import-collection]").click()
+        self.page.wait_for_selector("#collectionDetailPanel:not([hidden])")
+        self.page.wait_for_function(
+            "document.querySelector('#collectionDetailKicker')?.textContent === 'Colección privada'"
+        )
+        self.assertIn(
+            "de FilmAffinity", self.page.locator("#collectionDetailDescription").inner_text()
+        )
+        self.assertIn(
+            "topic=149274",
+            self.page.locator("#collectionDetailSource").get_attribute("href") or "",
+        )
+        dialogs: list[str] = []
+
+        def accept(dialog: Any) -> None:
+            dialogs.append(dialog.message)
+            dialog.accept()
+
+        self.page.once("dialog", accept)
+        self.page.locator("#collectionPublishButton").click()
+        self.page.wait_for_function(
+            "document.querySelector('#collectionPublishButton')?.textContent === 'Volver a privada'"
+        )
+        self.assertIn("FilmAffinity", dialogs[0])
+        self.assertEqual(
+            self.page.locator("#collectionDetailKicker").text_content(), "Colección del Club"
         )
