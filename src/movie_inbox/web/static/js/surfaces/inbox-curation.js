@@ -651,8 +651,12 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
           if (Array.isArray(item.local_files)) return localFilesText(item).trim();
           return String(item.local_files_count || 0);
         };
+        // La fuente se compara por su clave (`source`, la que manda el backend), no por
+        // sourceLabel(): dos fuentes sin etiqueta se muestran igual ("Sin fuente") y no
+        // son la misma [F5.4]. La etiqueta queda sólo para mostrar.
+        const sourceKey = (item) => String(item.source || "").trim();
         return fileSignal(left) === fileSignal(right)
-          && sourceLabel(left.source) === sourceLabel(right.source)
+          && sourceKey(left) === sourceKey(right)
           && formatDateTime(left.added_at) === formatDateTime(right.added_at);
       }
 

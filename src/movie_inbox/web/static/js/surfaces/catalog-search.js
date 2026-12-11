@@ -57,6 +57,21 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
 
       export const SEARCH_TIMEOUT_MS = 10000;
 
+      // [B2.1] Una consulta de una sola letra es real para el catálogo local
+      // ("M", "Z", "9" son películas; el servidor la acepta desde 57ad234), pero
+      // no se manda a las fuentes externas: ahí una letra sólo cuesta cuota.
+      export const EXTERNAL_QUERY_MIN_CHARS = 2;
+
+      export function reachesExternalSources(query) {
+        return String(query || "").length >= EXTERNAL_QUERY_MIN_CHARS;
+      }
+
+      function externalSkippedNote() {
+        return fields.externalSource.checked && activeQuery && !reachesExternalSources(activeQuery)
+          ? `fuentes externas desde ${EXTERNAL_QUERY_MIN_CHARS} caracteres`
+          : "";
+      }
+
       export const EXTERNAL_SEARCH_SOURCES = ["wikipedia", "imdb", "filmaffinity", "jikan", "tmdb"];
 
       export const EXTERNAL_SOURCE_LABELS = {
@@ -130,7 +145,7 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
           clearManualSearch({ focus: false, updateHistory });
           return;
         }
-        activeQuery = requestedQuery.length >= 2 ? requestedQuery : "";
+        activeQuery = requestedQuery;
         if (["compare", "link"].includes(collectionSearchMode)) {
           await refineComparisonSearch(requestedQuery, { updateHistory });
           return;
@@ -158,11 +173,6 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
         if (requestedMode === "add") fields.externalSource.checked = true;
         render();
         renderDatabaseMenu();
-        if (requestedQuery.length < 2) {
-          setSearchState("error", "La búsqueda necesita al menos 2 caracteres.");
-          if (updateHistory) syncCollectionRoute("push");
-          return;
-        }
         if (updateHistory) syncCollectionRoute("push");
         showView("catalog", { updateHistory: false, scroll: false });
         await searchManual("all");
@@ -173,8 +183,10 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
       // consultar solamente el lado opuesto. Salir del modo sigue siendo
       // responsabilidad exclusiva de clearManualSearch()/goToCollectionRoot().
       export async function refineComparisonSearch(requestedQuery, { updateHistory = true } = {}) {
-        if (requestedQuery.length < 2) {
-          setSearchState("error", "La búsqueda necesita al menos 2 caracteres.");
+        // "link" sólo consulta fuentes externas: con una letra no habría a quién
+        // preguntarle. "compare" busca en el catálogo local y acepta una letra.
+        if (collectionSearchMode === "link" && !reachesExternalSources(requestedQuery)) {
+          setSearchState("error", `Buscar una referencia externa necesita al menos ${EXTERNAL_QUERY_MIN_CHARS} caracteres.`);
           if (updateHistory) syncCollectionRoute("push");
           return;
         }
@@ -318,7 +330,8 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
           ? `Resultados externos · consultando ${loading} fuentes`
           : `Resultados externos · ${count}${failed ? " · consulta incompleta" : ""}`;
         if (!states.length) {
-          fields.manualSearchStatus.textContent = "";
+          const note = externalSkippedNote();
+          fields.manualSearchStatus.textContent = note ? `${note[0].toUpperCase()}${note.slice(1)}.` : "";
         } else if (loading) {
           fields.manualSearchStatus.textContent = `${completed}/${states.length} fuentes listas · ${count} ${count === 1 ? "resultado" : "resultados"}`;
         } else if (count) {
@@ -430,14 +443,14 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
 
       export async function searchManual(source = "all", statusPrefix = "") {
         const query = fields.query.value.trim();
-        if (query.length < 2) return;
+        if (!query) return;
         resetDuplicateReview();
         const includeExternal = fields.externalSource.checked || ["add", "link"].includes(collectionSearchMode);
         fields.externalSource.checked = includeExternal;
         if (externalSearchController) externalSearchController.abort();
         const controller = new AbortController();
         externalSearchController = controller;
-        const sources = requestedExternalSources(source, includeExternal);
+        const sources = reachesExternalSources(query) ? requestedExternalSources(source, includeExternal) : [];
         manualSearchSource = source;
         manualResults = [];
         selectedManualIndex = null;
@@ -495,7 +508,7 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
 
       export async function retryExternalSource(source) {
         const query = fields.query.value.trim();
-        if (!isExternalSourceConfigured(source) || !EXTERNAL_SEARCH_SOURCES.includes(source) || query.length < 2 || externalSearchController) return;
+        if (!isExternalSourceConfigured(source) || !EXTERNAL_SEARCH_SOURCES.includes(source) || !reachesExternalSources(query) || externalSearchController) return;
         resetDuplicateReview();
         const controller = new AbortController();
         externalSearchController = controller;
@@ -555,7 +568,8 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
         if (["compare", "link"].includes(collectionSearchMode) && !forceModeChange) {
           fields.query.value = "";
           activeQuery = "";
-          setSearchState("error", "Ingresá al menos 2 caracteres o usá Volver para salir sin perder el paso anterior.");
+          const need = collectionSearchMode === "link" ? `al menos ${EXTERNAL_QUERY_MIN_CHARS} caracteres` : "una consulta";
+          setSearchState("error", `Ingresá ${need} o usá Volver para salir sin perder el paso anterior.`);
           if (updateHistory) syncCollectionRoute("push");
           if (focus) fields.query.focus();
           return;
@@ -729,7 +743,8 @@ import { catalogMergeResult, externalSourceFeedback, externalSourceStateLabel, l
         fields.catalogMergeSection.classList.remove("active");
         fields.externalSearchSection.classList.add("active");
         fields.externalSearchSection.querySelector("#externalSearchTitle").textContent = "Resultados de búsqueda";
-        fields.manualSearchStatus.textContent = `${rows.length} resultados · ${localCount} en tu colección · por relevancia`;
+        const skipped = externalSkippedNote();
+        fields.manualSearchStatus.textContent = `${rows.length} resultados · ${localCount} en tu colección · por relevancia${skipped ? ` · ${skipped}` : ""}`;
         const states = externalSourcesAttempted.map((source) => {
           const state = externalSourceSearchStates[source] || {};
           return `<div class="unified-source-state" data-source-state="${source}"><strong>${escapeHtml(EXTERNAL_SOURCE_LABELS[source][0])}</strong><span>${externalSourceStateLabel(state, state.count || 0)}</span>${["error", "timeout", "cooldown"].includes(state.status) ? externalSourceFeedback(source, state) : ""}${externalSourceNotice(source, state)}</div>`;
