@@ -1,3 +1,4 @@
+import { loadApiKeys } from "../surfaces/admin-api-keys.js";
 import { closeDetail, openDetail, selectedDetailId } from "./detail.js";
 import { fields } from "./fields.js";
 import { API_TOKEN, apiFetch } from "./http.js";
@@ -117,7 +118,7 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
 
       export function goToAdmin(options = {}) {
         showView("admin", options);
-        Promise.all([loadMembers(), loadLibraries(), loadImageCacheStatus(), loadPublicPresentations(), loadStreamingConfiguration()]);
+        Promise.all([loadMembers(), loadLibraries(), loadImageCacheStatus(), loadPublicPresentations(), loadStreamingConfiguration(), loadApiKeys()]);
       }
 
       export function showView(view, options = {}) {
@@ -345,5 +346,6 @@ import { loadScannerQueue } from "../surfaces/inbox-scanner.js";
           loadMembers();
           loadPublicPresentations();
           loadStreamingConfiguration();
+          loadApiKeys();
         }
       }

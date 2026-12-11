@@ -24,7 +24,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   desde su creación y escritura atómica; `movie-inbox backup` no lo incluye. La API sólo
   muestra los últimos cuatro caracteres, rechaza guardar sobre HTTP plano desde otra
   máquina y no deja pisar una clave que llega por `--tmdb-read-access-token-file`. La
-  pantalla queda para el frente visual.
+  pantalla permite administrar la clave sin mostrar su valor y advierte cuando la conexión
+  no permite guardarla.
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
   más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla
