@@ -599,3 +599,11 @@
         .streaming-policy { grid-template-columns: minmax(0, 1fr); }
         .streaming-region-row { flex-direction: column; }
       }
+
+.api-key-row { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: 16px; padding: 16px; border: 1px solid var(--line, #555); border-radius: 8px; }
+.api-key-row + .api-key-row { margin-top: 12px; }
+.api-key-row p { margin: 6px 0 0; }
+.api-key-row form { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; min-width: 0; }
+.api-key-row label { display: grid; gap: 6px; min-width: 0; }
+.api-key-row input { max-width: 100%; }
+.api-key-notice { margin: 0 0 16px; }

@@ -1,3 +1,4 @@
+import { handleApiKeySubmit, handleApiKeyClick } from "../surfaces/admin-api-keys.js";
 import { initializeDevices } from "../surfaces/account-devices.js";
 import { handlePosterError, handlePosterLoad } from "./card.js";
 import { handleBackCoverImageError, handleBackCoverImageLoad } from "./back-cover-images.js";
@@ -192,6 +193,8 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.previewPublicPresentation.addEventListener("click", previewPublicPresentation);
       fields.publicPresentationList.addEventListener("click", handlePublicPresentationAction);
       fields.publicPresentationPreview.addEventListener("click", handlePublicPresentationAction);
+      document.querySelector("#apiKeysList").addEventListener("submit", handleApiKeySubmit);
+      document.querySelector("#apiKeysList").addEventListener("click", handleApiKeyClick);
       fields.streamingRegionForm.addEventListener("submit", addStreamingRegion);
       fields.saveStreamingPolicy.addEventListener("click", saveStreamingPolicy);
       fields.streamingRegionList.addEventListener("click", handleStreamingAction);
