@@ -192,6 +192,18 @@ del owner y se integró en `e179d6b` con el efecto B. La galería/corrección co
 U7 y el sonido opcional U9 siguen pendientes; ver
 [`design/u7-u9-plan-2026-09-26.md`](design/u7-u9-plan-2026-09-26.md).
 
+### v0.11.0 — cerrada 2026-12-11
+
+Abierta en `release/0.11.0`; el trabajo se integró en `feature/turban` (PR #6) y la versión
+entró en `master` con el PR #4. Quedaron integrados la mesa de búsqueda [U12], Inicio como
+mostrador de búsqueda [IP1/IP2], personas [IP3–IP6], temas de FilmAffinity [IP7/IP8], la
+auditoría y los arreglos móviles con el mundo VHS en todas las superficies [MW1.1–MW1.5],
+Curaduría [X12 C], claves de API [X13], `tls init` [X14], el traspaso de sesión para el
+cliente Android [S1], la revisión de dificultad de Charadas y el sonido opcional [U9].
+La aceptación se hizo automatizada sobre datos descartables, incluida la migración real
+desde la 0.10.0. Los pendientes (mejora visual de personas, muestras de sonido, idioma por
+copia, Android híbrido H1 y defectos menores) quedan para la 0.12.0 en `tareas.md`.
+
 ### Próximos incrementos propuestos
 
 - Ver el backlog vigente en [`tareas.md`](../tareas.md).
@@ -330,7 +342,8 @@ estado de cada uno en `tareas.md` antes de tomar el siguiente item.
    `movieIndexAndroid`**, con su propia hoja de ruta; aca queda la API que consume.
    **Requisito para publicar su v0.1.0: [X11]**, un id por fuente en lugar de su posicion
    (decidido el 2026-09-20), porque despues de publicar cambiar como se derivan los ids de
-   las obras obliga a re-descargar y deja huerfanos los cambios pendientes.
+   las obras obliga a re-descargar y deja huerfanos los cambios pendientes. **Hecho el
+   2026-10-01** en `release/0.11.0`: el id vive en `instance.db` (esquema v24).
 3. **Cerrado 2026-09-07.** [I1] Evaluar Radarr, Sonarr y Letterboxd: evaluacion hecha y
    construccion postergada por decision del owner (ADR-0006, ADR-0007 y ADR-0008).
 4. [M1] Investigar juegos y musica como verticales propias, nunca como simples valores

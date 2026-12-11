@@ -21,13 +21,17 @@ from movie_inbox.domain.curation import (
     apply_link_curation_decision,
     curation_item_reference,
     curation_timestamp,
+    normalize_work_relation,
+    work_relation_label,
 )
 from movie_inbox.domain.merge_review import (
     MergeReviewError,
     apply_group_reviewed_merge,
+    apply_part_order,
     apply_reviewed_merge,
     build_group_merge_review,
     build_merge_review,
+    file_join_plan,
 )
 from movie_inbox.domain.removals import RemovedWork
 
@@ -107,6 +111,11 @@ class CurationWorkflowService:
         review["right"]["external"] = external
         review["right"]["_availability"] = self._decorated_item(right_item).get("_availability")
         review["can_select_survivor"] = not external
+        review["file_join"] = (
+            file_join_plan([("left", left_state["item"]), ("right", right_item)])
+            if not external
+            else file_join_plan([])
+        )
         return review
 
     def compare_group(
@@ -128,6 +137,7 @@ class CurationWorkflowService:
             }
             member["external"] = False
             member["_availability"] = self._decorated_item(state["item"]).get("_availability")
+        review["file_join"] = file_join_plan(member_rows)
         return review
 
     def merge(
@@ -139,16 +149,20 @@ class CurationWorkflowService:
         survivor_side: str = "left",
         choices: Mapping[str, Any] | None = None,
         expected_review_id: str = "",
+        part_order: Sequence[str] | None = None,
         history_mode: str = "persistent",
         session_id: str = "",
         on_removed: RemovalObserver | None = None,
     ) -> dict[str, Any]:
+        """Merge two entries; with `part_order` ("left"/"right"), as the parts of one copy."""
         left_state = self._capture(left)
         right_state, right_item, external = self._right_state(right, incoming)
         if external and survivor_side != "left":
             raise MergeReviewError("External results cannot replace the catalog identity")
         if right is not None and _pointer_key(left) == _pointer_key(right):
             raise MergeReviewError("Cannot merge an item with itself")
+        if part_order is not None and external:
+            raise MergeReviewError("Only catalog entries can be joined as parts")
 
         review = build_merge_review(
             left_state["item"],
@@ -175,6 +189,12 @@ class CurationWorkflowService:
             removed_references=removed_references,
             external_side="right" if external else "",
         )
+        if part_order is not None:
+            merged_item = apply_part_order(
+                merged_item,
+                [("left", left_state["item"]), ("right", right_item)],
+                part_order,
+            )
 
         if survivor_side == "left":
             survivor_state = left_state
@@ -198,8 +218,12 @@ class CurationWorkflowService:
 
         changed_fields = [field["key"] for field in review["fields"] if field["different"]]
         operation = self._commit_operation(
-            action="merge",
-            label=f"Combinacion: {_state_title(left_state)} + {_item_title(right_item)}",
+            action="merge" if part_order is None else "merge_parts",
+            label=(
+                f"Combinacion: {_state_title(left_state)} + {_item_title(right_item)}"
+                if part_order is None
+                else f"Partes de {_item_title(merged_item)}: 2 archivos"
+            ),
             before=before,
             after=after,
             history_mode=history_mode,
@@ -211,6 +235,7 @@ class CurationWorkflowService:
                 "survivor_id": str(merged_item.get("id") or ""),
                 "changed_fields": changed_fields,
                 "external": external,
+                **({"part_count": 2} if part_order is not None else {}),
             },
         )
         _tell(on_removed, operation)
@@ -227,10 +252,12 @@ class CurationWorkflowService:
         choices: Mapping[str, Any] | None = None,
         expected_review_id: str = "",
         reference_aliases: Sequence[str] = (),
+        part_order: Sequence[str] | None = None,
         history_mode: str = "persistent",
         session_id: str = "",
         on_removed: RemovalObserver | None = None,
     ) -> dict[str, Any]:
+        """Merge N entries; with `part_order` (member references), as parts of one copy."""
         states = self._capture_group(members)
         survivor_state = self._group_survivor_state(states, survivor)
         member_rows = [(_state_reference(state), state["item"]) for state in states]
@@ -253,6 +280,8 @@ class CurationWorkflowService:
             choices or {},
             removed_references=removed_references,
         )
+        if part_order is not None:
+            merged_item = apply_part_order(merged_item, member_rows, part_order)
         loser_states = [state for state in states if state is not survivor_state]
         before = list(states)
         after = [
@@ -265,8 +294,12 @@ class CurationWorkflowService:
         ]
         changed_fields = [field["key"] for field in review["fields"] if field["different"]]
         operation = self._commit_operation(
-            action="merge_group",
-            label=f"Combinacion de {len(states)} entradas: {_item_title(merged_item)}",
+            action="merge_group" if part_order is None else "merge_parts",
+            label=(
+                f"Combinacion de {len(states)} entradas: {_item_title(merged_item)}"
+                if part_order is None
+                else f"Partes de {_item_title(merged_item)}: {len(states)} archivos"
+            ),
             before=before,
             after=after,
             history_mode=history_mode,
@@ -278,6 +311,7 @@ class CurationWorkflowService:
                 "survivor_id": str(merged_item.get("id") or ""),
                 "changed_fields": changed_fields,
                 "external": False,
+                **({"part_count": len(states)} if part_order is not None else {}),
             },
         )
         _tell(on_removed, operation)
@@ -300,6 +334,12 @@ class CurationWorkflowService:
         needs_review = 0
         for case in cases:
             if case["type"] != "duplicate" or case["status"] != "pending":
+                continue
+            if case.get("level") != "same":
+                # [X12] A "possible" case rests on a title plus corroboration
+                # (same director, similar runtime). That is a question for a
+                # person, never something to merge in bulk (invariant 3).
+                needs_review += 1
                 continue
             members = [
                 CatalogPointer(Path(member["source_file"]), member["id"])
@@ -328,10 +368,19 @@ class CurationWorkflowService:
         members: Sequence[CatalogPointer],
         status: str,
         *,
+        relation: str = "",
         member_references: Sequence[str] = (),
         history_mode: str,
         session_id: str,
     ) -> dict[str, Any]:
+        """Record one decision for every pair of a group.
+
+        [X12 C5] "related" keeps every entry as it is -- its own fields,
+        `en_catalogo`, status and files -- and only writes the relation on each
+        pair. Nothing is merged; undo restores the previous decisions.
+        """
+
+        work_relation = normalize_work_relation(status, relation)
         states = self._capture_group(members)
         references = self._validated_group_references(states, member_references)
         if not references:
@@ -341,13 +390,23 @@ class CurationWorkflowService:
             updated = dict(state["item"])
             for other_reference in references:
                 if other_reference != own_reference:
-                    apply_duplicate_curation_decision(updated, other_reference, status)
+                    apply_duplicate_curation_decision(
+                        updated, other_reference, status, work_relation
+                    )
             after.append(_state_with_item(state, normalize_item(updated).to_dict()))
         labels = {
             "pending": "Grupo devuelto a pendientes",
             "deferred": "Grupo de duplicados pospuesto",
             "not_duplicate": "Entradas del grupo marcadas como distintas",
+            "related": f"Entradas del grupo relacionadas como {_relation_label(work_relation)}",
         }
+        summary: dict[str, Any] = {
+            "member_count": len(states),
+            "member_titles": [_state_title(state) for state in states],
+            "decision": status,
+        }
+        if work_relation:
+            summary["relation"] = work_relation
         operation = self._commit_operation(
             action="duplicate_group_curation",
             label=f"{labels.get(status, 'Decision de grupo')}: {len(states)} entradas",
@@ -355,11 +414,7 @@ class CurationWorkflowService:
             after=after,
             history_mode=history_mode,
             session_id=session_id,
-            summary={
-                "member_count": len(states),
-                "member_titles": [_state_title(state) for state in states],
-                "decision": status,
-            },
+            summary=summary,
         )
         return {"operation": public_operation(operation)}
 
@@ -400,18 +455,28 @@ class CurationWorkflowService:
         other_reference: str,
         status: str,
         *,
+        relation: str = "",
         history_mode: str,
         session_id: str,
     ) -> dict[str, Any]:
+        work_relation = normalize_work_relation(status, relation)
         before = self._capture(pointer)
         updated = dict(before["item"])
-        apply_duplicate_curation_decision(updated, other_reference, status)
+        apply_duplicate_curation_decision(updated, other_reference, status, work_relation)
         after = _state_with_item(before, normalize_item(updated).to_dict())
         labels = {
             "pending": "Coincidencia devuelta a pendientes",
             "deferred": "Coincidencia pospuesta",
             "not_duplicate": "Entradas marcadas como distintas",
+            "related": f"Entradas relacionadas como {_relation_label(work_relation)}",
         }
+        summary: dict[str, Any] = {
+            "primary_title": _state_title(before),
+            "other_reference": str(other_reference or ""),
+            "decision": status,
+        }
+        if work_relation:
+            summary["relation"] = work_relation
         operation = self._commit_operation(
             action="duplicate_curation",
             label=f"{labels.get(status, 'Decision de duplicado')}: {_state_title(before)}",
@@ -419,11 +484,7 @@ class CurationWorkflowService:
             after=[after],
             history_mode=history_mode,
             session_id=session_id,
-            summary={
-                "primary_title": _state_title(before),
-                "other_reference": str(other_reference or ""),
-                "decision": status,
-            },
+            summary=summary,
         )
         return {"operation": public_operation(operation)}
 
@@ -872,6 +933,10 @@ def _state_reference(state: Mapping[str, Any] | None) -> str:
 def _state_title(state: Mapping[str, Any]) -> str:
     item = state.get("item")
     return _item_title(item if isinstance(item, Mapping) else {})
+
+
+def _relation_label(relation: str) -> str:
+    return work_relation_label(relation).casefold()
 
 
 def _item_title(item: Mapping[str, Any]) -> str:

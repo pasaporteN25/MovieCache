@@ -20,13 +20,13 @@ from movie_inbox.application.repository import (
     CatalogRepositoryError,
     T,
 )
-from movie_inbox.domain.catalog import possible_duplicate_candidates
 from movie_inbox.domain.metadata import normalize_local_files
 from movie_inbox.domain.models import CatalogItem
 from movie_inbox.domain.releases import normalize_release_dates
+from movie_inbox.domain.work_identity import possible_duplicate_candidates
 from movie_inbox.infrastructure.schema import CATALOG_FIELDS, CatalogSchemaError, catalog_document
 
-DATABASE_SCHEMA_VERSION = 6
+DATABASE_SCHEMA_VERSION = 7
 LIST_METADATA_FIELDS = (
     "countries",
     "original_languages",
@@ -229,6 +229,32 @@ MIGRATIONS = {
                 changed_at TEXT NOT NULL,
                 PRIMARY KEY (item_id, field)
             )""",
+        ),
+    ),
+    # [X12 C5] A decision may now say two entries are distinct but related
+    # works. SQLite cannot widen a CHECK in place, so the table is rebuilt;
+    # every existing row keeps its status and gets no relation.
+    7: (
+        "related works in curation decisions [X12 C5]",
+        (
+            """CREATE TABLE duplicate_decisions_v7 (
+                item_id TEXT NOT NULL REFERENCES catalog_items(id) ON DELETE CASCADE,
+                other_reference TEXT NOT NULL,
+                status TEXT NOT NULL
+                    CHECK (status IN ('deferred', 'not_duplicate', 'related')),
+                relation TEXT NOT NULL DEFAULT ''
+                    CHECK (relation IN ('', 'parts', 'seasons', 'cuts')),
+                updated_at TEXT NOT NULL DEFAULT '',
+                PRIMARY KEY (item_id, other_reference),
+                CHECK ((status = 'related') = (relation <> ''))
+            )""",
+            """INSERT INTO duplicate_decisions_v7(
+                item_id, other_reference, status, relation, updated_at
+            )
+            SELECT item_id, other_reference, status, '', updated_at FROM duplicate_decisions""",
+            "DROP TABLE duplicate_decisions",
+            "ALTER TABLE duplicate_decisions_v7 RENAME TO duplicate_decisions",
+            "CREATE INDEX ix_duplicate_decisions_status ON duplicate_decisions(status)",
         ),
     ),
 }
@@ -713,12 +739,14 @@ class SqliteCatalogRepository:
         connection: sqlite3.Connection, item_id: str
     ) -> dict[str, dict[str, str]]:
         rows = connection.execute(
-            "SELECT other_reference, status, updated_at FROM duplicate_decisions WHERE item_id = ?",
+            "SELECT other_reference, status, relation, updated_at "
+            "FROM duplicate_decisions WHERE item_id = ?",
             (item_id,),
         ).fetchall()
         return {
             str(row["other_reference"]): {
                 "status": str(row["status"]),
+                **({"relation": str(row["relation"])} if row["relation"] else {}),
                 "updated_at": str(row["updated_at"]),
             }
             for row in rows
@@ -894,12 +922,15 @@ class SqliteCatalogRepository:
             connection.execute("DELETE FROM duplicate_decisions WHERE item_id = ?", (item_id,))
             for other_reference, decision in item.get("duplicate_decisions", {}).items():
                 connection.execute(
-                    """INSERT INTO duplicate_decisions(item_id, other_reference, status, updated_at)
-                    VALUES (?, ?, ?, ?)""",
+                    """INSERT INTO duplicate_decisions(
+                        item_id, other_reference, status, relation, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?)""",
                     (
                         item_id,
                         str(other_reference),
                         str(decision.get("status") or ""),
+                        str(decision.get("relation") or ""),
                         str(decision.get("updated_at") or ""),
                     ),
                 )

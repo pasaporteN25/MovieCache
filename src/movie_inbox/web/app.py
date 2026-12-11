@@ -15,6 +15,7 @@ from fastapi.routing import _IncludedRouter
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.routing import BaseRoute
 
+from movie_inbox.application.api_key_service import ApiKeyService
 from movie_inbox.application.auth_service import (
     AuthenticationError,
     AuthService,
@@ -29,6 +30,10 @@ from movie_inbox.application.external_retirement import (
 )
 from movie_inbox.application.home_service import EditorialHomeService
 from movie_inbox.application.identity_repository import IdentityRepositoryError
+from movie_inbox.application.identity_resolution_service import (
+    IdentityResolutionScheduler,
+    IdentityResolutionService,
+)
 from movie_inbox.application.image_service import ImageService
 from movie_inbox.application.import_service import ImportService
 from movie_inbox.application.library_service import (
@@ -38,11 +43,12 @@ from movie_inbox.application.library_service import (
 )
 from movie_inbox.application.member_service import MemberService
 from movie_inbox.application.pairing_service import PairingService
+from movie_inbox.application.people_service import PeopleService
 from movie_inbox.application.privacy_service import PrivacyService
 from movie_inbox.application.public_presentation_service import PublicPresentationService
 from movie_inbox.application.public_ratings_service import PublicRatingsService
 from movie_inbox.application.removal_service import RemovalService
-from movie_inbox.application.repository import CatalogRepositoryError
+from movie_inbox.application.repository import CatalogRepository, CatalogRepositoryError
 from movie_inbox.application.scanner_workflow import ScannerWorkflowService
 from movie_inbox.application.streaming_service import StreamingService
 from movie_inbox.domain.identity import AuthenticatedIdentity
@@ -52,6 +58,9 @@ from movie_inbox.external.image_sources import TmdbImageSource
 from movie_inbox.external.imdb import imdb_id_from_text
 from movie_inbox.external.imdb_dataset_source import ImdbDatasetSource
 from movie_inbox.external.tmdb import TmdbAdapter
+from movie_inbox.external.wikidata import fetch_wikidata_release_years
+from movie_inbox.external.wikipedia import fetch_wikidata_ids_for_articles
+from movie_inbox.infrastructure.api_key_store import FileApiKeyStore, api_keys_path
 from movie_inbox.infrastructure.charades_repository import SqliteCharadesRepository
 from movie_inbox.infrastructure.collection_repository import SqliteCollectionRepository
 from movie_inbox.infrastructure.curation_history import (
@@ -60,11 +69,14 @@ from movie_inbox.infrastructure.curation_history import (
 )
 from movie_inbox.infrastructure.external_catalog import configure_external_catalog
 from movie_inbox.infrastructure.home_snapshot_repository import SqliteHomeSnapshotRepository
+from movie_inbox.infrastructure.identity_attempt_repository import SqliteIdentityAttemptRepository
 from movie_inbox.infrastructure.identity_repository import SqliteIdentityRepository
 from movie_inbox.infrastructure.import_parsers import parse_import_content
 from movie_inbox.infrastructure.import_repository import SqliteImportDraftRepository
 from movie_inbox.infrastructure.library_repository import SqliteLibraryRepository
 from movie_inbox.infrastructure.library_scanner import scan_media_files
+from movie_inbox.infrastructure.people_repository import SqlitePeopleRepository
+from movie_inbox.infrastructure.people_sources import TmdbPeopleGateway, WikidataPeopleGateway
 from movie_inbox.infrastructure.personal_catalogs import SqlitePersonalCatalogProvisioner
 from movie_inbox.infrastructure.public_presentation_repository import (
     SqlitePublicPresentationRepository,
@@ -85,7 +97,7 @@ from movie_inbox.web.assets import (
     render_password_change_html,
     static_asset,
 )
-from movie_inbox.web.catalog_api import catalog_service, load_items
+from movie_inbox.web.catalog_api import catalog_service, load_items, search_sources
 from movie_inbox.web.config import ViewerConfig
 from movie_inbox.web.dependencies import (
     AUTH_SESSION_COOKIE,
@@ -109,6 +121,7 @@ from movie_inbox.web.responses import (
 )
 from movie_inbox.web.routers import (
     admin,
+    api_keys,
     catalog,
     charades,
     club,
@@ -116,11 +129,13 @@ from movie_inbox.web.routers import (
     device_auth,
     device_catalog,
     device_charades,
+    device_handoff,
     home,
     images,
     imports,
     integrations,
     pairing,
+    people,
     public_presentations,
     ratings,
     scanner,
@@ -151,12 +166,18 @@ def create_app(config: ViewerConfig) -> FastAPI:
     if not config.instance_db:
         raise RuntimeError("ViewerConfig.instance_db is required")
     configure_operator_contact(config.operator_contact)
+    instance_db = Path(config.instance_db)
+    # [X13] A key the operator supplied (flag or Docker `*_FILE`) wins over one
+    # the owner typed in the panel; the panel cannot replace it.
+    api_key_service = ApiKeyService(
+        FileApiKeyStore(config.api_keys_file or api_keys_path(instance_db)),
+        server_keys={"tmdb": config.external_credentials.tmdb_read_access_token},
+    )
     configure_external_catalog(
-        config.external_credentials.tmdb_read_access_token,
+        api_key_service.effective("tmdb"),
         config.anime_offline_index,
         config.imdb_dataset_index,
     )
-    instance_db = Path(config.instance_db)
     identity_repository = SqliteIdentityRepository(instance_db)
     identity_repository.initialize()
     if not identity_repository.has_users():
@@ -204,7 +225,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     # The loaders are only wired when a credential is present, so an instance
     # without TMDb keeps a usable back office that simply cannot refresh from
     # upstream, instead of failing at call time.
-    streaming_token = config.external_credentials.tmdb_read_access_token
+    streaming_token = api_key_service.effective("tmdb")
     streaming_adapter = TmdbAdapter(streaming_token) if streaming_token else None
     streaming_service = StreamingService(
         SqliteStreamingRepository(instance_db),
@@ -292,6 +313,13 @@ def create_app(config: ViewerConfig) -> FastAPI:
         ),
     )
     collection_service = CollectionService(collection_repository)
+    # [IP3] TMDb is a person source only when the instance has a token; without
+    # one, people come from Wikidata alone (owner decision Q4, 2026-12-10).
+    people_service = PeopleService(
+        SqlitePeopleRepository(instance_db),
+        WikidataPeopleGateway(),
+        TmdbPeopleGateway(streaming_adapter) if streaming_adapter else None,
+    )
     public_presentation_service = PublicPresentationService(
         SqlitePublicPresentationRepository(instance_db), collection_repository
     )
@@ -307,6 +335,33 @@ def create_app(config: ViewerConfig) -> FastAPI:
         library_service,
         poll_seconds=config.library_scheduler_poll_seconds,
     )
+
+    def identity_repositories() -> list[CatalogRepository]:
+        try:
+            accounts = identity_repository.list_accounts()
+        except IdentityRepositoryError:
+            return []
+        return [
+            catalog_service(Path(source.path)).repository
+            for _user, personal_catalog in accounts
+            for source in personal_catalog.sources
+            if Path(source.path).exists()
+        ]
+
+    identity_attempts = SqliteIdentityAttemptRepository(instance_db)
+    identity_scheduler = (
+        IdentityResolutionScheduler(
+            IdentityResolutionService(
+                identity_repositories,
+                fetch_wikidata_ids_for_articles,
+                fetch_wikidata_release_years,
+                identity_attempts,
+            ),
+            poll_seconds=config.identity_resolution_interval_seconds,
+        )
+        if config.identity_resolution_interval_seconds > 0
+        else None
+    )
     login_limiter = LoginAttemptLimiter()
     public_presentation_limiter = PublicReadLimiter()
     image_warmer = ImageCacheWarmer(config)
@@ -314,10 +369,14 @@ def create_app(config: ViewerConfig) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         library_scheduler.start()
+        if identity_scheduler is not None:
+            identity_scheduler.start()
         try:
             yield
         finally:
             library_scheduler.stop()
+            if identity_scheduler is not None:
+                identity_scheduler.stop()
             image_warmer.stop()
 
     app = FastAPI(
@@ -334,6 +393,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.state.privacy_service = privacy_service
     app.state.collection_repository = collection_repository
     app.state.collection_service = collection_service
+    app.state.people_service = people_service
     app.state.public_presentation_service = public_presentation_service
     app.state.public_presentation_limiter = public_presentation_limiter
     app.state.home_service = home_service
@@ -346,6 +406,14 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.state.availability_service = availability_service
     app.state.scanner_workflow = scanner_workflow
     app.state.library_scheduler = library_scheduler
+    # [X12 B] Kept on the app so the curation button resolves the same way the
+    # background loop does, and so tests can replace the network lookups.
+    app.state.identity_attempts = identity_attempts
+    app.state.identity_article_ids = fetch_wikidata_ids_for_articles
+    app.state.identity_release_years = fetch_wikidata_release_years
+    # [X12 C3] The reference search inside a curation case asks the same
+    # sources `/api/search` does; tests replace it to stay off the network.
+    app.state.curation_reference_search = search_sources
     app.state.image_warmer = image_warmer
     app.state.tmdb_retirement_service = tmdb_retirement_service
     app.state.streaming_service = streaming_service
@@ -355,6 +423,24 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.state.image_service = ImageService(
         TmdbImageSource(streaming_adapter) if streaming_adapter else None
     )
+
+    def apply_tmdb_token(name: str, token: str) -> None:
+        # [X13] Hot reload: every consumer of the TMDb credential is rebuilt in
+        # place, so a key saved or deleted in the panel applies to the next
+        # request without restarting. One worker, so there is no other copy.
+        if name != "tmdb":
+            return
+        configure_external_catalog(token, config.anime_offline_index, config.imdb_dataset_index)
+        adapter = TmdbAdapter(token) if token else None
+        streaming = app.state.streaming_service
+        streaming.region_loader = adapter.watch_regions if adapter else None
+        streaming.provider_loader = adapter.watch_providers if adapter else None
+        streaming.availability_loader = adapter.watch_availability if adapter else None
+        app.state.public_ratings_service.tmdb_loader = adapter.public_rating if adapter else None
+        app.state.image_service.replace_source(TmdbImageSource(adapter) if adapter else None)
+
+    api_key_service.subscribe(apply_tmdb_token)
+    app.state.api_key_service = api_key_service
     app.state.pairing_service = PairingService(
         identity_repository,
         auth_service,
@@ -369,8 +455,12 @@ def create_app(config: ViewerConfig) -> FastAPI:
     def charades_collections(identity: AuthenticatedIdentity) -> list[dict[str, Any]]:
         # Following a collection does not copy its works, so they are read from
         # the collection store rather than found in the personal catalogue.
+        # [IP6/IP8] Person and topic collections stay out unless the owner
+        # lets them in: following an actor with two hundred films would
+        # reshape the deck and its fingerprint (owner's decision of
+        # 2026-12-10, question 5).
         rows: list[dict[str, Any]] = []
-        for collection in collection_service.followed_collections(identity.user.id):
+        for collection in collection_service.device_collections(identity.user.id):
             rows.extend(dict(entry.item) for entry in collection.items)
         return rows
 
@@ -572,8 +662,10 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.include_router(curation.router)
     app.include_router(imports.router)
     app.include_router(club.router)
+    app.include_router(people.router)
     app.include_router(admin.router)
     app.include_router(integrations.router)
+    app.include_router(api_keys.router)
     app.include_router(streaming.router)
     app.include_router(ratings.router)
     app.include_router(images.router)
@@ -581,6 +673,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.include_router(search.router)
     app.include_router(pairing.router)
     app.include_router(device_auth.router)
+    app.include_router(device_handoff.router)
     app.include_router(device_catalog.router)
     app.include_router(device_charades.router)
     app.include_router(public_presentations.router)

@@ -1,10 +1,11 @@
+import { datePickerField, longDate, mountPersonalControls, ratingStarsField, ratingStarsRead } from "./personal-controls.js";
 import { cachedImageSrc } from "./card.js";
 import { mountBackCoverSynopsis, renderBackCover } from "./back-cover.js";
 import { EDITOR_SECTIONS, renderDetailEditor } from "./detail-editor.js";
 import { mountDetailContext } from "./detail-context.js";
 import { load, loadCatalog } from "./catalog-data.js";
 import { fields } from "./fields.js";
-import { asList, availabilityState, displayTitle, escapeAttr, escapeHtml, listText, localFilesText, normalizeRating } from "./format.js";
+import { asList, availabilityState, displayTitle, escapeAttr, escapeHtml, kindLabel, listText, localFilesText, normalizeRating } from "./format.js";
 import { apiFetch } from "./http.js";
 import { syncRoute } from "./router.js";
 import { findLinkForItem } from "./search-bridge.js";
@@ -84,11 +85,6 @@ import { editorialPersonalIds } from "../surfaces/home.js";
         openDetail(id, { ...options, context: detailContextForTrigger(target) });
       }
 
-      export function openDetailForPersonalEdit(target, id) {
-        openDetail(id, { context: detailContextForTrigger(target) });
-        editPersonalRecord();
-      }
-
       export function personalRecordPanel(item) {
         if (detailPersonalEditing) return personalRecordEditor(item);
         const rating = normalizeRating(item.rating);
@@ -105,11 +101,11 @@ import { editorialPersonalIds } from "../surfaces/home.js";
           <dl class="personal-read-grid">
             <div>
               <dt>Fecha vista</dt>
-              <dd>${escapeHtml(item.watched_at || "Sin fecha")}</dd>
+              <dd>${escapeHtml(longDate(item.watched_at) || item.watched_at || "Sin fecha")}</dd>
             </div>
             <div>
               <dt>Puntuación</dt>
-              <dd>${rating ? `${rating}/10` : "Sin puntuar"} ${personalVisibilityBadge("rating", privacy.rating)}</dd>
+              <dd>${ratingStarsRead(rating)} ${personalVisibilityBadge("rating", privacy.rating)}</dd>
             </div>
           </dl>
           <div class="personal-review-read">
@@ -122,9 +118,6 @@ import { editorialPersonalIds } from "../surfaces/home.js";
       export function personalRecordEditor(item) {
         const rating = normalizeRating(item.rating);
         const privacy = item._privacy || {};
-        const ratingOptions = Array.from({ length: 11 }, (_, value) => (
-          `<option value="${value}" ${value === rating ? "selected" : ""}>${value ? `${value} / 10` : "Sin puntuar"}</option>`
-        )).join("");
         return `<div class="personal-record-editor" data-detail-form="personal" data-id="${escapeAttr(item.id)}">
           <div class="record-heading">
             <div>
@@ -134,16 +127,8 @@ import { editorialPersonalIds } from "../surfaces/home.js";
             <span class="status-line" data-personal-status role="status"></span>
           </div>
           <div class="personal-grid">
-            <label>
-              Fecha vista
-              <input name="watched_at" data-personal-watched-at type="date" value="${escapeAttr(item.watched_at || "")}">
-            </label>
-            <label>
-              Puntaje
-              <select name="rating" data-personal-rating>
-                ${ratingOptions}
-              </select>
-            </label>
+            ${datePickerField(item.watched_at || "")}
+            ${ratingStarsField(rating)}
             <label class="review-field">
               Mi reseña
               <textarea name="review" data-personal-review rows="6">${escapeHtml(item.review || "")}</textarea>
@@ -267,7 +252,7 @@ import { editorialPersonalIds } from "../surfaces/home.js";
         if (updateHistory && !fields.collectionView.hidden && !selectedDetailId) {
           syncCollectionRoute("replace", { focusCardId: id });
         }
-        detailReturnFocus = (activeElement?.dataset?.click?.startsWith("open-detail") || activeElement?.dataset?.click === "edit-home-shelf-entry")
+        detailReturnFocus = activeElement?.dataset?.click?.startsWith("open-detail")
           ? activeElement
           : activeElement?.closest?.(".dvd-card") ? activeElement : null;
         detailReturnCardId = id;
@@ -310,9 +295,9 @@ import { editorialPersonalIds } from "../surfaces/home.js";
           if (updateHistory) syncRoute({ movie: "" }, "replace");
           const currentCard = [...document.querySelectorAll(".dvd-card")]
             .find((card) => card.dataset.id === detailReturnCardId);
-          // Home autoplay replaces the console while a detail dialog is open.
-          const currentHomeAction = detailReturnFocus?.closest?.(".spotlight-preview, .home-consulted-poster")
-            ? [...document.querySelectorAll(".spotlight-preview [data-click], .home-consulted-poster [data-click]")].find((action) =>
+          // Home rewrites the consulted poster while a detail dialog is open.
+          const currentHomeAction = detailReturnFocus?.closest?.(".home-consulted-poster")
+            ? [...document.querySelectorAll(".home-consulted-poster [data-click]")].find((action) =>
               action.dataset.id === detailReturnCardId && action.dataset.click === detailReturnFocus.dataset.click
               && action.dataset.homeFocus === detailReturnFocus.dataset.homeFocus)
             : null;
@@ -349,20 +334,42 @@ import { editorialPersonalIds } from "../surfaces/home.js";
           fields.detailNavigation.innerHTML = "";
           return;
         }
+        // [X12 E2] Moving between works belongs to the back cover; the editor
+        // only offers the way back to it.
+        fields.detailNavigation.innerHTML = `<button class="drawer-back" type="button" data-click="return-vhs-back" aria-label="Volver a la contratapa">← Contratapa</button>`;
+      }
+
+      // [X12 E2] Previous / next on the back cover: quiet arrows at the sides,
+      // brighter on hover or focus, and ←/→ from the keyboard.
+      export function backCoverArrows() {
         if (detailNavigationMode === "random") {
-          fields.detailNavigation.innerHTML = `
-            <span class="drawer-navigation-label">${escapeHtml(detailNavigationLabel)}</span>
-            <button class="drawer-navigation-random" type="button" data-click="detail-random">Otro al azar</button>
-          `;
-          return;
+          return `<nav class="vhs-side-nav" aria-label="Navegar obras"><button class="vhs-side-arrow is-next" type="button" data-click="detail-random" aria-label="Otra obra al azar"><svg class="vhs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></button></nav>`;
         }
         const index = detailNavigationIds.indexOf(selectedDetailId);
         const total = detailNavigationIds.length;
-        fields.detailNavigation.innerHTML = `
-          <button type="button" data-click="detail-previous" aria-label="Abrir ficha anterior" ${index <= 0 ? "disabled" : ""}>← <span>Anterior</span></button>
-          <span class="drawer-navigation-counter">${escapeHtml(detailNavigationLabel)} · ${Math.max(index + 1, 1)} / ${Math.max(total, 1)}</span>
-          <button type="button" data-click="detail-next" aria-label="Abrir ficha siguiente" ${index < 0 || index >= total - 1 ? "disabled" : ""}><span>Siguiente</span> →</button>
-        `;
+        if (total < 2 || index < 0) return "";
+        const titleOf = (id) => displayTitle(items.find((entry) => entry.id === id) || {}) || "otra obra";
+        const previous = detailNavigationIds[index - 1];
+        const next = detailNavigationIds[index + 1];
+        return `<nav class="vhs-side-nav" aria-label="Navegar obras · ${escapeAttr(detailNavigationLabel)} ${index + 1} de ${total}">
+          ${previous ? `<button class="vhs-side-arrow is-previous" type="button" data-click="detail-previous" aria-label="Anterior: ${escapeAttr(titleOf(previous))}"><svg class="vhs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M15 5l-7 7 7 7"/></svg></button>` : ""}
+          ${next ? `<button class="vhs-side-arrow is-next" type="button" data-click="detail-next" aria-label="Siguiente: ${escapeAttr(titleOf(next))}"><svg class="vhs-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 5l7 7-7 7"/></svg></button>` : ""}
+        </nav>`;
+      }
+
+      // [X12 E2] ←/→ move between works while the back cover is open, unless the
+      // keys belong to a field or the reader is scrolling the synopsis with them.
+      export function handleBackCoverKeydown(event) {
+        if (detailPresentation !== "back-cover" || !selectedDetailId) return;
+        if (!["ArrowLeft", "ArrowRight"].includes(event.key)) return;
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+        const arrow = fields.detailBody.querySelector(
+          event.key === "ArrowLeft" ? ".vhs-side-arrow.is-previous" : ".vhs-side-arrow.is-next"
+        );
+        if (!arrow) return;
+        event.preventDefault();
+        arrow.click();
       }
 
       export function navigateDetail(offset) {
@@ -410,12 +417,17 @@ import { editorialPersonalIds } from "../surfaces/home.js";
         const shownTitle = displayTitle(item);
         const title = shownTitle || "Sin título";
         fields.detailDrawer.dataset.detailMode = detailPresentation;
-        fields.detailDrawerTitle.textContent = detailPresentation === "back-cover"
-          ? `Contratapa VHS // ${title}`
-          : "Ficha // lado B";
+        if (detailPresentation === "back-cover") {
+          fields.detailDrawerTitle.textContent = `Contratapa VHS // ${title}`;
+        } else {
+          // [X12 E1] One header for the editor: the work, its year and kind --
+          // no "Ficha // lado B", no breadcrumb, no second copy of the title.
+          const facts = [item.year, kindLabel(item.kind)].filter(Boolean).join(" · ");
+          fields.detailDrawerTitle.innerHTML = `<span class="drawer-title-main">${escapeHtml(title)}</span>${facts ? `<span class="drawer-title-facts">${escapeHtml(facts)}</span>` : ""}`;
+        }
         if (detailPresentation === "back-cover") {
           fields.detailNavigation.innerHTML = "";
-          fields.detailBody.innerHTML = renderBackCover(item, { editable: true });
+          fields.detailBody.innerHTML = renderBackCover(item, { editable: true }) + backCoverArrows();
           mountBackCoverSynopsis(fields.detailBody);
           clearDetailFeedback();
           return;
@@ -426,6 +438,7 @@ import { editorialPersonalIds } from "../surfaces/home.js";
           personalRecordEditor, metadataEditorRow, availabilityPanel, detailLinks, drawerPoster
         });
         selectDetailSection(detailEditorSection, { focus: false });
+        mountPersonalControls(fields.detailBody);
         primeDetailForms();
         mountDetailContext(fields.detailBody.querySelector("[data-detail-context]"), item.id, fields.detailBody.querySelector("[data-detail-streaming-signal]"));
         syncDetailFeedback();
@@ -487,7 +500,7 @@ import { editorialPersonalIds } from "../surfaces/home.js";
         if (!selectedDetailId) return;
         if (detailPresentation === "back-cover") editVhsDossier();
         selectDetailSection("personal");
-        requestAnimationFrame(() => fields.detailBody.querySelector("[data-personal-watched-at]")?.focus());
+        requestAnimationFrame(() => fields.detailBody.querySelector("[data-date-text]")?.focus());
       }
 
       export function cancelPersonalEdit() {

@@ -24,6 +24,7 @@ class DeviceApiContractTests(unittest.TestCase):
                 "/api/v1/auth/login",
                 "/api/v1/auth/refresh",
                 "/api/v1/auth/session",
+                "/api/v1/auth/web-handoff",
                 "/api/v1/pair",
                 "/api/v1/me",
                 "/api/v1/availability",
@@ -47,6 +48,17 @@ class DeviceApiContractTests(unittest.TestCase):
         self.assertEqual(pair["operationId"], "redeemPairingTicket")
         self.assertEqual(pair["security"], [], "a device pairing has no session yet")
         self.assertIn("429", pair["responses"], "redemption is rate limited like login")
+        # [S1]: the WebView is signed in from the device session, with a code
+        # that travels in a form body and dies with the device.
+        handoff = document["paths"]["/api/v1/auth/web-handoff"]["post"]
+        self.assertEqual(handoff["operationId"], "createWebHandoff")
+        self.assertNotIn("security", handoff, "minting needs the device bearer token")
+        self.assertNotIn("requestBody", handoff)
+        self.assertIn("/auth/device-handoff", handoff["description"])
+        self.assertIn("never in the URL", handoff["description"])
+        handoff_schema = document["components"]["schemas"]["WebHandoff"]
+        self.assertEqual(sorted(handoff_schema["required"]), ["code", "expires_at", "expires_in"])
+        self.assertEqual(handoff_schema["properties"]["expires_in"]["maximum"], 60)
         # [X4.1]: a lost refresh response is recoverable, and a client has to
         # be told so or it will re-pair a phone that only needed a retry.
         refresh = document["paths"]["/api/v1/auth/refresh"]["post"]
@@ -108,6 +120,17 @@ class DeviceApiContractTests(unittest.TestCase):
         self.assertEqual(sorted(item["required"]), ["id", "title"])
         # [A2.6]: a collection work carries identity and nothing personal --
         # following a collection does not copy anything into your catalogue.
+        # [IP6]: a person's filmography says whose it is, never who added it
+        # or who follows it. Additive, so it stays inside v1.
+        summary = document["components"]["schemas"]["CollectionSummary"]["properties"]
+        self.assertEqual(summary["kind"]["enum"], ["curated", "library", "person"])
+        person = document["components"]["schemas"]["CollectionPerson"]
+        self.assertEqual(
+            sorted(person["required"]), ["name", "role", "tmdb_person_id", "wikidata_id"]
+        )
+        for field in ("owner", "created_by", "followers", "follower_count"):
+            self.assertNotIn(field, summary)
+            self.assertNotIn(field, person["properties"])
         work = document["components"]["schemas"]["CollectionWork"]
         for field in ("personal", "status", "rating", "review", "path", "local_files"):
             self.assertNotIn(field, work["properties"])

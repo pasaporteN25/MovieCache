@@ -15,7 +15,11 @@
         width: 100%;
       }
       .login-brand { max-width: 620px; }
-      .login-brand h1 { font-size: var(--text-hero); }
+      .login-brand h1 {
+        font-size: clamp(42px, 5vw, 64px);
+        overflow-wrap: anywhere;
+        white-space: normal;
+      }
       .login-brand p {
         color: var(--muted);
         font-size: var(--text-hero-subtitle);
@@ -241,8 +245,9 @@
         .login-brand,
         .login-pass,
         .login-pass-body { min-width: 0; width: 100%; }
-        .login-brand h1 { font-size: var(--text-hero-compact); overflow-wrap: anywhere; }
+        .login-brand h1 { font-size: var(--text-hero-compact); }
         .login-brand p { font-size: var(--text-compact); margin-top: 12px; }
+        .login-heading h2 { font-size: var(--text-section); }
         .login-pass { min-height: 430px; }
         .member-login-pass { justify-self: center; min-height: 0; }
         .password-pass { min-height: 560px; }

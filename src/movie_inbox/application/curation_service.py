@@ -6,15 +6,19 @@ import hashlib
 from collections.abc import Mapping
 from typing import Any
 
-from movie_inbox.domain.catalog import (
-    annotate_duplicate_items,
-    external_link_coverage,
-    external_urls,
-    has_external_link,
-    title_match_keys_for_item,
+from movie_inbox.domain.catalog import external_link_coverage, has_external_link
+from movie_inbox.domain.curation import (
+    curation_item_reference,
+    normalize_duplicate_decisions,
+    work_relation_label,
 )
-from movie_inbox.domain.curation import curation_item_reference
+from movie_inbox.domain.merge_review import file_join_plan
 from movie_inbox.domain.metadata import normalize_local_files
+from movie_inbox.domain.work_identity import (
+    annotate_duplicate_items,
+    duplicate_verdict,
+    work_profile,
+)
 
 
 def build_curation_payload(items: list[dict[str, Any]]) -> dict[str, Any]:
@@ -22,6 +26,7 @@ def build_curation_payload(items: list[dict[str, Any]]) -> dict[str, Any]:
     cases = [*_duplicate_cases(items), *_missing_link_cases(items)]
     cases.sort(key=_case_sort_key)
     pending = [case for case in cases if case["status"] == "pending"]
+    relations = _related_groups(items)
     return {
         "counts": {
             "pending": len(pending),
@@ -29,8 +34,12 @@ def build_curation_payload(items: list[dict[str, Any]]) -> dict[str, Any]:
             "missing_link": sum(1 for case in pending if case["type"] == "missing_link"),
             "partial_link": sum(1 for item in items if external_link_coverage(item) in (1, 2)),
             "deferred": sum(1 for case in cases if case["status"] == "deferred"),
+            "related": len(relations),
         },
         "cases": cases,
+        # [X12 C5] Entries a person said are distinct works that belong
+        # together. Not cases: nothing is pending about them.
+        "relations": relations,
     }
 
 
@@ -85,10 +94,18 @@ def _duplicate_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             if pair[0] in component and pair[1] in component
         ]
         evidence: list[str] = []
+        certain = False
+        by_external_id = False
         for (left_reference, right_reference), _ in component_edges:
-            for row in _duplicate_evidence(
-                by_reference[left_reference], by_reference[right_reference]
-            ):
+            verdict = duplicate_verdict(
+                work_profile(by_reference[left_reference]),
+                work_profile(by_reference[right_reference]),
+            )
+            certain = certain or verdict.level == "same"
+            by_external_id = by_external_id or (
+                verdict.level == "same" and verdict.reason != "exact_title_year"
+            )
+            for row in verdict.evidence or ("La similitud del catálogo requiere revisión manual",):
                 if row not in evidence:
                     evidence.append(row)
         cases.append(
@@ -100,14 +117,85 @@ def _duplicate_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     if any(status == "pending" for _, status in component_edges)
                     else "deferred"
                 ),
-                "reason": "Posible obra repetida",
+                # [X12]: how sure the case is, so the queue can lead with the
+                # ones an external id already settles.
+                "level": "same" if certain else "possible",
+                # What settled it: a shared external id, or title and year.
+                "basis": ("external_id" if by_external_id else "title_year" if certain else ""),
+                "reason": "Misma obra" if certain else "Posible obra repetida",
                 "evidence": evidence,
+                "members": [
+                    _item_summary(by_reference[reference]) for reference in member_references
+                ],
+                "file_join": _file_join_hint(
+                    [(reference, by_reference[reference]) for reference in member_references]
+                ),
+            }
+        )
+    return cases
+
+
+def _file_join_hint(members: list[tuple[str, Mapping[str, Any]]]) -> dict[str, Any]:
+    """[X12 C5-bis / C4-A] Which file-keeping merges the case can offer."""
+    plan = file_join_plan(members)
+    return {key: plan[key] for key in ("parts", "copies", "file_count")}
+
+
+def _related_groups(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Connected groups of entries joined by the same recorded relation."""
+
+    by_reference = {curation_item_reference(item): item for item in items}
+    by_id: dict[str, list[str]] = {}
+    for reference, item in by_reference.items():
+        by_id.setdefault(str(item.get("id") or ""), []).append(reference)
+    adjacency: dict[tuple[str, str], set[str]] = {}
+    for reference, item in by_reference.items():
+        for other, decision in normalize_duplicate_decisions(
+            item.get("duplicate_decisions")
+        ).items():
+            if decision.get("status") != "related":
+                continue
+            relation = str(decision.get("relation") or "")
+            # Decisions name the other entry by reference, or by bare id when
+            # written before references carried the source file.
+            targets = [other] if other in by_reference else by_id.get(other, [])
+            for target in targets:
+                if target == reference:
+                    continue
+                adjacency.setdefault((relation, reference), set()).add(target)
+                adjacency.setdefault((relation, target), set()).add(reference)
+
+    groups: list[dict[str, Any]] = []
+    seen: set[tuple[str, str]] = set()
+    for relation, seed in sorted(adjacency):
+        if (relation, seed) in seen:
+            continue
+        component: set[str] = set()
+        pending = [seed]
+        while pending:
+            reference = pending.pop()
+            if reference in component:
+                continue
+            component.add(reference)
+            pending.extend(adjacency.get((relation, reference), set()) - component)
+        seen.update((relation, reference) for reference in component)
+        member_references = sorted(component)
+        groups.append(
+            {
+                "id": f"related:{_case_digest(relation, *member_references)}",
+                "relation": relation,
+                "label": work_relation_label(relation),
                 "members": [
                     _item_summary(by_reference[reference]) for reference in member_references
                 ],
             }
         )
-    return cases
+    groups.sort(
+        key=lambda group: min(
+            (str(member["title"]).casefold() for member in group["members"]), default=""
+        )
+    )
+    return groups
 
 
 def _missing_link_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -130,31 +218,6 @@ def _missing_link_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
             }
         )
     return cases
-
-
-def _duplicate_evidence(left: Mapping[str, Any], right: Mapping[str, Any]) -> list[str]:
-    evidence: list[str] = []
-    if external_urls(left) & external_urls(right):
-        evidence.append("Comparten el mismo enlace externo")
-    left_titles = set(title_match_keys_for_item(left))
-    right_titles = set(title_match_keys_for_item(right))
-    shared_titles = left_titles & right_titles
-    if shared_titles:
-        left_year = str(left.get("year") or "")
-        right_year = str(right.get("year") or "")
-        if left_year and left_year == right_year:
-            evidence.append(f"Comparten título normalizado y año {left_year}")
-        elif any(
-            len(title) == 4
-            and title.isdigit()
-            and title in {left_year, right_year}
-            and left_year != right_year
-            for title in shared_titles
-        ):
-            evidence.append("Una ficha parece usar el título numérico como año heredado")
-        else:
-            evidence.append("Comparten un título normalizado")
-    return evidence or ["La similitud del catálogo requiere revisión manual"]
 
 
 def _item_summary(item: Mapping[str, Any]) -> dict[str, Any]:
@@ -184,7 +247,7 @@ def _case_digest(*values: str) -> str:
     return hashlib.sha1("\0".join(values).encode("utf-8")).hexdigest()[:16]
 
 
-def _case_sort_key(case: Mapping[str, Any]) -> tuple[int, int, str]:
+def _case_sort_key(case: Mapping[str, Any]) -> tuple[int, int, int, str]:
     members = case.get("members")
     if isinstance(members, list):
         titles = [
@@ -198,5 +261,8 @@ def _case_sort_key(case: Mapping[str, Any]) -> tuple[int, int, str]:
     return (
         1 if case.get("status") == "deferred" else 0,
         0 if case.get("type") == "duplicate" else 1,
+        # Settled by an external id first: those take one look to confirm. Then
+        # title and year, then the open questions.
+        {"external_id": 0, "title_year": 1}.get(str(case.get("basis") or ""), 2),
         title,
     )

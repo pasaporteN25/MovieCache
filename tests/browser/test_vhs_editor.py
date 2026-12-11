@@ -27,6 +27,38 @@ class VhsEditorTests(unittest.TestCase):
         self.page.locator('#grid [data-id="heat"] .dvd-open-surface').click()
         self.page.wait_for_selector('[data-detail-mode="back-cover"] .vhs-edit-sticker')
 
+    def test_touch_back_cover_close_is_visible_and_usable(self):
+        # Decisión del owner 2026-12-10: el cierre táctil queda visible.
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+            reduced_motion="reduce",
+            bypass_csp=True,
+            storage_state=self.context.storage_state(),
+        )
+        try:
+            page = context.new_page()
+            page.goto(self.base_url + "?view=catalog")
+            fixture.wait_for_app_ready(page)
+            page.locator('#grid [data-id="heat"] .dvd-open-surface').tap()
+            close = page.locator("#closeDetail")
+            close.wait_for(state="visible")
+            self.assertEqual(close.get_attribute("aria-label") or close.text_content(), "Cerrar")
+            self.assertEqual(close.evaluate("el => getComputedStyle(el).opacity"), "1")
+            box = close.bounding_box()
+            self.assertGreaterEqual(box["width"], 44)
+            self.assertGreaterEqual(box["height"], 44)
+            self.assertGreaterEqual(box["y"], 0)
+            self.assertLessEqual(box["y"] + box["height"], 844)
+            page.keyboard.press("Tab")
+            close.focus()
+            self.assertNotEqual(close.evaluate("el => getComputedStyle(el).outlineStyle"), "none")
+            close.tap()
+            page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
+        finally:
+            context.close()
+
     def test_synopsis_disclosure_only_for_overflow_and_resets_on_new_work(self):
         page = self.page
         page.emulate_media(reduced_motion="reduce")
@@ -57,6 +89,10 @@ class VhsEditorTests(unittest.TestCase):
                 page.screenshot(path=str(Path(evidence_dir) / f"synopsis-closed-{width}.png"))
             button.focus()
             page.keyboard.press("Enter")
+            page.wait_for_function(
+                "document.querySelector('.vhs-back-cover-read-more')"
+                ".getAttribute('aria-expanded') === 'true'"
+            )
             self.assertEqual(button.get_attribute("aria-expanded"), "true")
             self.assertEqual(button.inner_text(), "Leer menos")
             self.assertEqual(paragraph.evaluate("el => el.clientHeight"), collapsed["full"])
@@ -64,6 +100,10 @@ class VhsEditorTests(unittest.TestCase):
                 page.screenshot(path=str(Path(evidence_dir) / f"synopsis-open-{width}.png"))
             button.scroll_into_view_if_needed()
             page.keyboard.press("Enter")
+            page.wait_for_function(
+                "document.querySelector('.vhs-back-cover-read-more')"
+                ".getAttribute('aria-expanded') === 'false'"
+            )
             self.assertEqual(button.get_attribute("aria-expanded"), "false")
             self.assertTrue(button.evaluate("el => el === document.activeElement"))
             self.assertEqual(paragraph.evaluate("el => el.clientHeight"), collapsed["height"])
@@ -92,6 +132,79 @@ class VhsEditorTests(unittest.TestCase):
                 collapsed["full"],
             )
 
+    def test_rating_stars_and_spanish_date_picker_write_the_same_fields(self):
+        """[X12 E3/E4]: ten stars and a Spanish calendar in place of the browser's controls."""
+        page = self.page
+        self.open_case()
+        page.locator(".vhs-edit-sticker").click()
+        page.wait_for_selector("[data-rating-field]")
+        page.locator('[data-star="7"]').click()
+        self.assertEqual(page.locator("[data-personal-rating]").input_value(), "7")
+        self.assertEqual(page.locator('[data-star="7"]').get_attribute("aria-checked"), "true")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(page.locator("[data-personal-rating]").input_value(), "8")
+        page.keyboard.press("Delete")
+        self.assertEqual(page.locator("[data-personal-rating]").input_value(), "0")
+        page.keyboard.press("9")
+        self.assertEqual(page.locator("[data-personal-rating]").input_value(), "9")
+
+        page.locator("[data-date-toggle]").click()
+        page.wait_for_selector("[data-calendar]:not([hidden])")
+        months = [
+            "enero",
+            "febrero",
+            "marzo",
+            "abril",
+            "mayo",
+            "junio",
+            "julio",
+            "agosto",
+            "septiembre",
+            "octubre",
+            "noviembre",
+            "diciembre",
+        ]
+        head = page.locator(".vhs-calendar-head strong").inner_text().lower()
+        self.assertTrue(any(head.startswith(month) for month in months), head)
+        self.assertEqual(page.locator(".vhs-weekdays abbr").first.inner_text().lower(), "lu")
+        page.keyboard.press("Escape")
+        self.assertTrue(page.locator("[data-calendar]").is_hidden())
+        self.assertEqual(page.locator("#detailDrawer[open] .vhs-editor").count(), 1)
+        page.locator("[data-date-toggle]").click()
+        page.locator('[data-date-shortcut="yesterday"]').click()
+        yesterday = page.evaluate(
+            "(() => { const d = new Date(); d.setDate(d.getDate() - 1);"
+            " return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-'"
+            " + String(d.getDate()).padStart(2, '0'); })()"
+        )
+        self.assertEqual(page.locator("[data-personal-watched-at]").input_value(), yesterday)
+
+        page.locator("[data-editor-save]").click()
+        page.wait_for_function(
+            "document.querySelector('[data-editor-feedback]').textContent === 'Cambios guardados'"
+        )
+        headers = {"X-Movie-Inbox-Token": self.config.api_token}
+        items = page.request.get(self.base_url + "/api/items", headers=headers).json()["items"]
+        saved = next(item for item in items if item["id"] == "heat")
+        self.assertEqual((saved["rating"], saved["watched_at"]), (9, yesterday))
+
+    def test_back_cover_arrows_and_keys_move_between_works(self):
+        """[X12 E2]: previous / next live on the back cover, not in the editor."""
+        page = self.page
+        self.open_case()
+        first = page.locator(".vhs-back-cover").get_attribute("data-item-id")
+        self.assertGreater(page.locator(".vhs-side-arrow").count(), 0)
+        page.keyboard.press(
+            "ArrowRight" if page.locator(".vhs-side-arrow.is-next").count() else "ArrowLeft"
+        )
+        page.wait_for_function(
+            f"document.querySelector('.vhs-back-cover').dataset.itemId !== {first!r}"
+        )
+        page.locator(".vhs-edit-sticker").click()
+        page.wait_for_selector("[data-detail-form='personal']")
+        self.assertEqual(page.locator(".vhs-side-arrow").count(), 0)
+        self.assertEqual(page.locator(".drawer-back").count(), 1)
+
     def test_drafts_survive_sections_save_and_guard_return(self):
         page = self.page
         self.open_case()
@@ -118,11 +231,11 @@ class VhsEditorTests(unittest.TestCase):
         self.assertEqual(saved["directors"], ["Dirección de prueba"])
         self.assertEqual(saved["backdrop_image"], "https://example.test/frame.jpg")
         page.locator("[data-personal-review]").fill("Borrador pendiente")
-        page.get_by_role("button", name="Volver a la contratapa").click()
+        page.locator(".drawer-back").click()
         page.wait_for_selector("#unsavedDetailDialog[open]")
         page.locator("#keepEditingDetail").click()
         self.assertEqual(page.locator("[data-personal-review]").input_value(), "Borrador pendiente")
-        page.get_by_role("button", name="Volver a la contratapa").click()
+        page.locator(".drawer-back").click()
         page.locator("#discardDetailChanges").click()
         page.wait_for_selector('[data-detail-mode="back-cover"]')
         page.wait_for_function("document.activeElement.classList.contains('vhs-edit-sticker')")
@@ -187,7 +300,7 @@ class VhsEditorTests(unittest.TestCase):
         page.locator('[data-metadata-field="directors"]').fill("Dirección lenta")
         with page.expect_request("**/api/personal"):
             page.locator("[data-editor-save]").click()
-        self.assertTrue(page.locator('[data-click="detail-next"]').is_disabled())
+        self.assertTrue(page.locator(".drawer-back").is_disabled())
         self.assertTrue(page.locator("#closeDetail").is_disabled())
         page.evaluate("""async () => {
             const detail = await import('/static/js/core/detail.js');
@@ -195,7 +308,7 @@ class VhsEditorTests(unittest.TestCase):
             detail.openDetail('akira');
             detail.closeDetail();
         }""")
-        self.assertEqual(page.locator(".vhs-editor-heading h2").inner_text(), "Heat")
+        self.assertEqual(page.locator(".drawer-title-main").text_content(), "Heat")
         self.assertFalse(page.locator("#unsavedDetailDialog").is_visible())
         pending[0].fulfill(json={"ok": True})
         page.wait_for_function(

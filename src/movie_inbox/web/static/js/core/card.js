@@ -152,7 +152,7 @@ import { displayTitle, escapeAttr, escapeHtml, firstListValue, meta, normalizeRa
           frame.setAttribute("aria-busy", "false");
         }
         const fallback = image.nextElementSibling;
-        if (fallback?.matches(".dvd-placeholder, .drawer-poster-placeholder, .curation-thumb-placeholder, .home-shelf-preview-placeholder, .home-furniture-frame-fallback, .spotlight-preview-art-fallback")) {
+        if (fallback?.matches(".dvd-placeholder, .drawer-poster-placeholder, .curation-thumb-placeholder, .home-shelf-preview-placeholder, .home-furniture-frame-fallback, .spotlight-preview-art-fallback, .person-portrait-initial")) {
           fallback.hidden = true;
         }
       }
@@ -178,7 +178,7 @@ import { displayTitle, escapeAttr, escapeHtml, firstListValue, meta, normalizeRa
           if (label) label.textContent = "No se pudo cargar la imagen";
         }
         const fallback = image.nextElementSibling;
-        if (fallback?.matches(".dvd-placeholder, .drawer-poster-placeholder, .curation-thumb-placeholder, .home-shelf-preview-placeholder, .home-furniture-frame-fallback, .spotlight-preview-art-fallback")) {
+        if (fallback?.matches(".dvd-placeholder, .drawer-poster-placeholder, .curation-thumb-placeholder, .home-shelf-preview-placeholder, .home-furniture-frame-fallback, .spotlight-preview-art-fallback, .person-portrait-initial")) {
           fallback.hidden = false;
         }
       }

@@ -103,6 +103,41 @@ class PublicReadLimiter:
             return max(1, int((1 - tokens) / self.refill_per_second + 0.999))
 
 
+# Headers a proxy adds when it relays a request. Their presence means the hop
+# the browser used is not the one this process saw.
+FORWARDING_HEADERS = ("forwarded", "x-forwarded-for", "x-forwarded-proto", "x-real-ip")
+
+
+def is_loopback_host(host: str) -> bool:
+    try:
+        return ipaddress.ip_address(str(host or "").strip("[]")).is_loopback
+    except ValueError:
+        return False
+
+
+def is_private_channel(scheme: str, client_host: str, headers: Collection[str]) -> bool:
+    """Whether a secret can travel on this request without crossing a network in clear.
+
+    [X13]. `scheme` and `client_host` must be the values Uvicorn already
+    resolved: it rewrites them from `X-Forwarded-*` only when the peer is in
+    `--forwarded-allow-ips`, which is the single place this project decides
+    which proxy to believe. Nothing here reads those headers' values.
+
+    - HTTPS, terminated here or by a trusted proxy: private.
+    - Plain HTTP: only a direct connection from this same machine. A loopback
+      peer that carries forwarding headers is a proxy relaying someone else --
+      trusted or not, the browser's own hop may have been plain HTTP over the
+      network -- so it is refused.
+    """
+
+    if str(scheme or "").casefold() == "https":
+        return True
+    if not is_loopback_host(client_host):
+        return False
+    present = {str(name).casefold() for name in headers}
+    return not any(name in present for name in FORWARDING_HEADERS)
+
+
 def normalize_public_origin(value: str) -> str:
     raw = str(value or "").strip()
     if not raw:

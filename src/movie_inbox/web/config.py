@@ -20,7 +20,11 @@ DEFAULT_IMAGE_ALLOWED_HOSTS = (
 
 @dataclass(frozen=True)
 class ExternalSourceCredentials:
-    """Server-only credentials that opt an instance into keyed sources."""
+    """Credentials the operator supplied outside the app (flag or `*_FILE`).
+
+    [X13]: these win over a key typed in the admin panel, which reports them as
+    managed by the server and refuses to replace them.
+    """
 
     tmdb_read_access_token: str = field(default="", repr=False, compare=False)
 
@@ -57,10 +61,17 @@ class ViewerConfig:
     image_allowed_hosts: tuple[str, ...] = DEFAULT_IMAGE_ALLOWED_HOSTS
     library_allowed_roots: tuple[str, ...] = ()
     library_scheduler_poll_seconds: float = 15.0
+    # [X12 B]: seconds between background Wikidata lookups; 0 turns the loop
+    # off (the default here, so tests and embedded uses never reach the network;
+    # `serve` turns it on).
+    identity_resolution_interval_seconds: float = 0.0
     anime_offline_index: str = ""
     imdb_dataset_index: str = ""
     # [B2.4]: how Wikimedia can reach whoever runs this instance. Optional.
     operator_contact: str = ""
+    # [X13]: file with the API keys typed in the admin panel. Empty means
+    # `external-api-keys.json` next to `instance_db`; never inside it.
+    api_keys_file: str = ""
     external_credentials: ExternalSourceCredentials = field(
         default_factory=ExternalSourceCredentials,
         repr=False,

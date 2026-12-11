@@ -15,15 +15,24 @@ from typing import Any
 from movie_inbox.application.catalog_service import CatalogService
 from movie_inbox.application.collection_repository import CollectionRepository
 from movie_inbox.application.import_repository import ImportDraftRepository
-from movie_inbox.domain.catalog import CatalogComparisonIndex, catalog_membership, normalize_item
+from movie_inbox.application.topic_import_service import TopicImportRead, topic_read_summary
+from movie_inbox.domain.catalog import normalize_item
 from movie_inbox.domain.collections import (
     CollectionItem,
     CuratedCollection,
     normalize_collection_item,
 )
+from movie_inbox.domain.filmaffinity_topics import (
+    KIND_TOPIC,
+    TOPIC_COLLECTION_SOURCE_LABEL,
+    filmaffinity_topic_link,
+    topic_origin_notice,
+)
 from movie_inbox.domain.imports import (
     DEVICE_ORIGIN,
     NEVER_EXPIRES,
+    TOPIC_ORIGIN,
+    TOPIC_PROVENANCE_KEY,
     DeviceReceipt,
     ImportDraft,
     ImportDraftItem,
@@ -31,6 +40,7 @@ from movie_inbox.domain.imports import (
     ParsedImportItem,
 )
 from movie_inbox.domain.titles import clean_whitespace
+from movie_inbox.domain.work_identity import CatalogComparisonIndex, catalog_membership
 
 IMPORT_DRAFT_TTL_SECONDS = 48 * 60 * 60
 
@@ -77,6 +87,10 @@ class ImportPermissionError(ValueError):
 
 class ImportDraftLimit(ValueError):
     """Raised when a user must remove a draft before creating another."""
+
+
+class TopicImportEmpty(ValueError):
+    """Raised when a topic lists no film that could become a collection item."""
 
 
 class DeviceDraftFull(ValueError):
@@ -134,6 +148,113 @@ class ImportService:
         )
         self.repository.create(draft)
         return self._payload(draft, include_items=True, now=now)
+
+    def ensure_draft_room(self, user_id: str) -> None:
+        """Raise ImportDraftLimit now, before anything is asked of a third party."""
+
+        self.repository.purge_expired(self._now())
+        if self.repository.count_for_user(user_id) >= self.max_drafts:
+            raise ImportDraftLimit(
+                f"Import draft limit reached ({self.max_drafts}); "
+                "delete a draft before creating another"
+            )
+
+    def create_topic_draft(
+        self,
+        user_id: str,
+        read: TopicImportRead,
+        catalog_items: list[Mapping[str, Any]],
+        *,
+        can_import_topic: bool,
+    ) -> dict[str, Any]:
+        """[IP8] A draft holding the films read from a FilmAffinity topic.
+
+        Only the owner imports topics (owner's decision of 2026-12-10). The rows
+        are classified like any import -- the topic, its name and its tags never
+        reach the comparison -- except that a film with no year is never `new`:
+        a title alone is not enough to say the catalogue lacks it.
+
+        Importing a topic again creates another draft and says so
+        (`previous_imports`); nothing is merged with the earlier draft or with
+        the collection it became.
+        """
+
+        if not can_import_topic:
+            raise ImportPermissionError("Only the owner can import a FilmAffinity topic")
+        if not read.items:
+            raise TopicImportEmpty("The topic lists no film to import")
+        now = self._now()
+        self.ensure_draft_room(user_id)
+        previous = self._previous_topic_imports(user_id, read.topic_id)
+        parsed = ParsedImport(
+            _topic_source_name(read),
+            "json",
+            tuple(
+                ParsedImportItem(
+                    item["id"],
+                    position,
+                    f"{item['title']} ({item['year']})" if item["year"] else item["title"],
+                    normalize_item(dict(item)).to_dict(),
+                )
+                for position, item in enumerate(read.items)
+            ),
+        )
+        provenance = {
+            **topic_read_summary(read),
+            "kind": KIND_TOPIC,
+            "imported_at": _iso_time(now),
+        }
+        draft = ImportDraft(
+            id=self.id_factory(),
+            user_id=user_id,
+            source_name=parsed.source_name,
+            source_format=parsed.source_format,
+            source_hash=_topic_hash(read.topic_id),
+            status="ready",
+            created_at=now,
+            updated_at=now,
+            expires_at=now + self.ttl_seconds,
+            result={TOPIC_PROVENANCE_KEY: provenance},
+            items=self._classify(parsed, catalog_items, year_required=True),
+            origin=TOPIC_ORIGIN,
+        )
+        self.repository.create(draft)
+        return {
+            **self._payload(draft, include_items=True, now=now),
+            "previous_imports": previous,
+        }
+
+    def _previous_topic_imports(self, user_id: str, topic_id: str) -> list[dict[str, Any]]:
+        """Earlier imports of the same topic: drafts still kept, and collections."""
+
+        found: list[dict[str, Any]] = []
+        for draft in self.repository.list_for_user(user_id):
+            provenance = _topic_provenance(draft)
+            if draft.origin == TOPIC_ORIGIN and provenance.get("topic_id") == topic_id:
+                found.append(
+                    {
+                        "kind": "draft",
+                        "id": draft.id,
+                        "title": draft.source_name,
+                        "imported_at": str(provenance.get("imported_at") or ""),
+                        "status": draft.status,
+                    }
+                )
+        for collection in self.collection_repository.list_accessible(user_id):
+            if collection.owner_user_id != user_id or collection.source_kind != "import":
+                continue
+            link = filmaffinity_topic_link(collection.source_url)
+            if link is not None and link.kind == KIND_TOPIC and link.topic_id == topic_id:
+                found.append(
+                    {
+                        "kind": "collection",
+                        "id": collection.id,
+                        "title": collection.title,
+                        "imported_at": collection.created_at,
+                        "visibility": collection.visibility,
+                    }
+                )
+        return found
 
     def append_device_items(
         self,
@@ -375,7 +496,18 @@ class ImportService:
         now = self._now()
         draft = self._require_draft(user_id, draft_id, now)
         refreshed = self._refresh_catalog_states(draft, catalog_items)
-        return self._payload(refreshed, include_items=True, now=now)
+        payload = self._payload(refreshed, include_items=True, now=now)
+        provenance = _topic_provenance(draft) if draft.origin == TOPIC_ORIGIN else {}
+        if provenance:
+            own = {draft.id, f"import-{draft.id}"}
+            payload["previous_imports"] = [
+                entry
+                for entry in self._previous_topic_imports(
+                    user_id, str(provenance.get("topic_id") or "")
+                )
+                if entry["id"] not in own
+            ]
+        return payload
 
     def delete_draft(self, user_id: str, draft_id: str, confirmed: bool) -> bool:
         if not confirmed:
@@ -461,6 +593,10 @@ class ImportService:
                 result = self._apply_to_catalog(refreshed, selected, catalog, options, now)
             else:
                 result = self._apply_to_collection(refreshed, selected, title, description, now)
+            if TOPIC_PROVENANCE_KEY in claimed.result:
+                # The topic's provenance outlives the apply, so a later import
+                # of the same topic still finds this one.
+                result = {**result, TOPIC_PROVENANCE_KEY: claimed.result[TOPIC_PROVENANCE_KEY]}
             self.repository.complete(
                 user_id,
                 draft_id,
@@ -580,6 +716,25 @@ class ImportService:
         now: int,
     ) -> dict[str, Any]:
         collection_id = f"import-{draft.id}"
+        source_url = ""
+        source_label = draft.source_name
+        provenance = _topic_provenance(draft) if draft.origin == TOPIC_ORIGIN else {}
+        if provenance:
+            # [IP8] The order FilmAffinity lists a topic in is by average rating,
+            # which this collection does not keep: it reads by year instead.
+            selected = sorted(
+                selected,
+                key=lambda entry: (
+                    not str((entry.item or {}).get("year") or ""),
+                    str((entry.item or {}).get("year") or ""),
+                    entry.position,
+                ),
+            )
+            description = _with_topic_notice(provenance, description)
+            source_url = str(provenance.get("url") or "")
+            source_label = f"{TOPIC_COLLECTION_SOURCE_LABEL}: {provenance.get('name') or ''}".strip(
+                ": "
+            )
         entries = tuple(
             CollectionItem(
                 id=str((entry.item or {}).get("id") or ""),
@@ -597,7 +752,8 @@ class ImportService:
             owner_user_id=draft.user_id,
             visibility="private",
             source_kind="import",
-            source_label=draft.source_name,
+            source_url=source_url,
+            source_label=source_label,
             built_in=False,
             version=1,
             created_at=timestamp,
@@ -613,6 +769,7 @@ class ImportService:
             "collection": {
                 "id": collection.id,
                 "title": collection.title,
+                "description": collection.description,
                 "visibility": collection.visibility,
                 "count": len(collection.items),
             },
@@ -633,6 +790,8 @@ class ImportService:
     def _classify(
         parsed: ParsedImport,
         catalog_items: list[Mapping[str, Any]],
+        *,
+        year_required: bool = False,
     ) -> tuple[ImportDraftItem, ...]:
         # Both comparisons below run once per parsed row against the same two
         # lists, so both lists are prepared once. The source one grows as rows
@@ -672,7 +831,7 @@ class ImportService:
                 continue
             source_items.add(parsed_entry.item)
             membership = catalog_membership(parsed_entry.item, prepared_catalog)
-            state = "new" if membership["state"] == "missing" else membership["state"]
+            state = _draft_state(membership["state"], parsed_entry.item, year_required)
             classified.append(
                 ImportDraftItem(
                     parsed_entry.id,
@@ -694,12 +853,13 @@ class ImportService:
     ) -> ImportDraft:
         refreshed: list[ImportDraftItem] = []
         prepared = CatalogComparisonIndex(catalog_items)
+        year_required = draft.origin == TOPIC_ORIGIN
         for entry in draft.items:
             if entry.state == "invalid" or not entry.collection_eligible:
                 refreshed.append(entry)
                 continue
             membership = catalog_membership(entry.item or {}, prepared)
-            state = "new" if membership["state"] == "missing" else membership["state"]
+            state = _draft_state(membership["state"], entry.item or {}, year_required)
             refreshed.append(
                 replace(
                     entry,
@@ -800,6 +960,7 @@ class ImportService:
             "remaining_seconds": None if draft.never_expires else max(0, draft.expires_at - now),
             "counts": draft.counts(),
             "result": draft.result,
+            "provenance": _topic_provenance(draft) or None,
         }
         if include_items:
             payload["items"] = [
@@ -820,6 +981,48 @@ class ImportService:
 
     def _now(self) -> int:
         return int(self.clock())
+
+
+def _draft_state(membership_state: str, item: Mapping[str, Any], year_required: bool) -> str:
+    if membership_state != "missing":
+        return membership_state
+    if year_required and not str(item.get("year") or "").strip():
+        # [IP8] As in the topic preview: no year, no "you do not have it".
+        return "review"
+    return "new"
+
+
+def _topic_provenance(draft: ImportDraft) -> dict[str, Any]:
+    value = draft.result.get(TOPIC_PROVENANCE_KEY) if isinstance(draft.result, Mapping) else None
+    return dict(value) if isinstance(value, Mapping) else {}
+
+
+def _topic_hash(topic_id: str) -> str:
+    return hashlib.sha256(f"filmaffinity-topic:{topic_id}".encode()).hexdigest()
+
+
+def _topic_source_name(read: TopicImportRead) -> str:
+    name = f"Tema FilmAffinity: {read.name}" if read.name else "Tema FilmAffinity"
+    return f"{name} (parcial)" if read.partial else name
+
+
+def _with_topic_notice(provenance: Mapping[str, Any], description: str) -> str:
+    """The collection always says where it came from, whatever else it says."""
+
+    imported_at = str(provenance.get("imported_at") or "")
+    notice = topic_origin_notice(
+        str(provenance.get("name") or ""),
+        str(provenance.get("url") or ""),
+        imported_at[:10],
+        partial_rows=int(provenance.get("rows_read") or 0) if provenance.get("partial") else None,
+    )
+    if notice in description:
+        return description
+    extra = description.strip()
+    room = 1_000 - len(notice) - 1
+    if not extra or room <= 0:
+        return notice
+    return f"{notice} {extra[:room]}".strip()
 
 
 def _catalog_reason(state: str) -> str:

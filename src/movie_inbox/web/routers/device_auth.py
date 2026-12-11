@@ -129,6 +129,42 @@ def revoke_device_session(
     return Response(status_code=204)
 
 
+@router.post("/api/v1/auth/web-handoff")
+def create_web_handoff(
+    request: Request,
+    identity: AuthenticatedIdentity = Depends(require_device_identity),
+) -> JSONResponse:
+    """[S1] Mint a one-time code the phone's WebView trades for the web cookie.
+
+    The code goes back only in this body. The phone redeems it by navigating
+    with a form POST to `/auth/device-handoff` -- in the body, never the URL --
+    and the cookie it gets dies with this device session.
+    """
+
+    del identity
+    authorization = str(request.headers.get("Authorization") or "")
+    _, _, access_token = authorization.partition(" ")
+    try:
+        handoff = request.app.state.auth_service.create_web_handoff(access_token)
+    except IdentityRepositoryError as error:
+        raise DeviceApiRequestError("identity_store_unavailable", 503) from error
+    if handoff is None:
+        # Revoked or expired between the bearer check and here.
+        raise DeviceApiRequestError(
+            "device_session_invalid",
+            401,
+            headers={"WWW-Authenticate": 'Bearer error="invalid_token"'},
+        )
+    return JSONResponse(
+        {
+            "code": handoff.code,
+            "expires_at": _timestamp(handoff.expires_at),
+            "expires_in": handoff.expires_in,
+        },
+        status_code=201,
+    )
+
+
 def _session_payload(session: DeviceSession) -> dict[str, Any]:
     identity = identity_payload(session.identity)
     identity.pop("session", None)

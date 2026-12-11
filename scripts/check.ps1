@@ -11,7 +11,7 @@ if (-not $python) {
 
 Push-Location $root
 try {
-    & $python.Source -m pip install -e ".[test,dev]"
+    & $python.Source -m pip install -e ".[test,dev,tls]"
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     & $python.Source -m ruff check src scripts tests
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

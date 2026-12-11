@@ -34,6 +34,7 @@ from movie_inbox.application.removal_repository import RemovalRepositoryError
 from movie_inbox.application.repository import CatalogRepositoryError
 from movie_inbox.application.search_service import search_catalog_items
 from movie_inbox.application.streaming_repository import StreamingRepositoryError
+from movie_inbox.domain.collections import CuratedCollection
 from movie_inbox.domain.identity import AuthenticatedIdentity
 from movie_inbox.domain.imdb_dataset import IMDB_ATTRIBUTION_NOTICE
 from movie_inbox.domain.removals import RemovedWork
@@ -215,8 +216,11 @@ def list_followed_collections(
 ) -> JSONResponse:
     """Collections this account follows ([A2.6], first step).
 
-    Only followed ones. A device replica is meant to hold what its owner reads,
-    not to become a directory of everything the instance can see.
+    Only followed ones, and of those a person or topic collection only when
+    the owner let it into the device API ([IP6/IP8]): until then, or after
+    the owner takes it out again, it is simply not listed. A device replica is
+    meant to hold what its owner reads, not to become a directory of
+    everything the instance can see.
 
     Items are left out here on purpose: a collection can be long, and a summary
     that grows without bound is the kind of endpoint that works until someone
@@ -224,7 +228,7 @@ def list_followed_collections(
     """
 
     try:
-        collections = request.app.state.collection_service.followed_collections(identity.user.id)
+        collections = request.app.state.collection_service.device_collections(identity.user.id)
     except (LibraryRepositoryError, IdentityRepositoryError) as error:
         raise _catalog_error(error) from error
     secret = sync_secret(request)
@@ -237,6 +241,10 @@ def list_followed_collections(
                     "description": collection.description,
                     "updated_at": collection.updated_at,
                     "count": len(collection.items),
+                    # [IP6] Additive: what kind of list this is, and for a
+                    # person's filmography whose it is. Never who added it.
+                    "kind": collection.kind,
+                    "person": _collection_person(collection),
                 }
                 for collection in collections
             ]
@@ -261,7 +269,7 @@ def collection_items(
     """
 
     try:
-        collections = request.app.state.collection_service.followed_collections(identity.user.id)
+        collections = request.app.state.collection_service.device_collections(identity.user.id)
     except (LibraryRepositoryError, IdentityRepositoryError) as error:
         raise _catalog_error(error) from error
     secret = sync_secret(request)
@@ -276,8 +284,9 @@ def collection_items(
         None,
     )
     if found is None:
-        # Also the answer when the account stopped following it, which is the
-        # honest one: it is no longer a collection this device may read.
+        # Also the answer when the account stopped following it, or when the
+        # owner kept a person or topic collection out of the device API
+        # ([IP6/IP8]): it is no longer a collection this device may read.
         raise DeviceApiRequestError("collection_not_found", 404)
     entries = [
         {
@@ -663,23 +672,24 @@ def _device_catalog_entries(
         raise _catalog_error(error) from error
     entries: list[DeviceCatalogItem] = []
     # [A1.4]: the key is derived from a persistent instance secret rather than
-    # from api_token, and from the source's position rather than its path.
-    # Rotating the token or relocating a catalogue are both normal operations
-    # and must not re-key every work in a paired client's local replica.
+    # from api_token, and never from the source's path. Rotating the token or
+    # relocating a catalogue are both normal operations and must not re-key
+    # every work in a paired client's local replica.
     secret = sync_secret(request)
     for row in rows:
         # Item ids are only unique within one source file, so the source still
-        # takes part in the key -- by position, which carries no path. The rows
-        # already hold that position as a public reference (`source-1`,
-        # `source-2`): resolving it as a path again never matched, and every
-        # work fell back to a single slot.
+        # takes part in the key -- by its durable uid ([X11]), not its position,
+        # which shifted every id when a source was added, removed or reordered.
+        # The rows hold the source as a public reference (`source-1`); resolving
+        # it as a path again never matched, and every work fell back to one slot.
         source_reference = str(row.get("_source_file") or "")
         catalog_item_id = str(row.get("id") or "")
         if source_reference not in catalog.references or not catalog_item_id:
             continue
+        source_uid = catalog.source_uids[source_reference]
         entries.append(
             DeviceCatalogItem(
-                opaque_item_id(secret, identity.catalog.id, source_reference, catalog_item_id),
+                opaque_item_id(secret, identity.catalog.id, source_uid, catalog_item_id),
                 source_reference,
                 catalog_item_id,
                 dict(row),
@@ -891,6 +901,18 @@ def _opaque_id(secret: bytes, namespace: str, value: str) -> str:
     message = "\x1f".join((namespace, value)).encode("utf-8")
     digest = hmac.new(secret, message, hashlib.sha256).digest()[:24]
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _collection_person(collection: CuratedCollection) -> dict[str, Any] | None:
+    person = collection.person
+    if person is None:
+        return None
+    return {
+        "name": person.name,
+        "role": collection.derived_person_role,
+        "wikidata_id": person.wikidata_id or None,
+        "tmdb_person_id": person.tmdb_person_id or None,
+    }
 
 
 def _collection_item_payload(item: Mapping[str, Any]) -> dict[str, Any]:

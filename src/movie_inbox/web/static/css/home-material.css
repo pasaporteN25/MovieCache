@@ -3,7 +3,7 @@
    Front paint is drawn ONCE on body; modules add only the inward aperture. */
 body:has(#homeView:not([hidden])) {
   container-type: inline-size;
-  background: #091a22 url("../img/home-surface-petroleum-v2.png") repeat 0 0 / 768px 768px;
+  background: var(--vhs-wall);
   background-blend-mode: normal;
 }
 body:has(#homeView:not([hidden]))::before { display: none; }
@@ -76,5 +76,4 @@ body:has(#homeView:not([hidden])) main {
   #homeView .spotlight-layout::after,
   #homeView .spotlight-empty::after,
   #homeView .home-empty-state::after { background: Canvas; }
-  #homeView .playlist-entry.is-selected { outline: 2px solid Highlight; outline-offset: -2px; }
 }

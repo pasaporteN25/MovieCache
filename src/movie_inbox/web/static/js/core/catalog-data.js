@@ -67,6 +67,7 @@ import { syncCurationCounts } from "../surfaces/inbox-curation.js";
         fields.currentCatalogName.textContent = catalog.name || "Mi catálogo";
         fields.currentUserRole.textContent = user.role === "owner" ? "Administrador" : "Miembro";
         fields.adminButton.hidden = user.role !== "owner";
+        document.querySelector("#charadesReviewButton").hidden = user.role !== "owner";
         fields.importCollectionDestination.hidden = user.role !== "owner";
         fields.inboxScannerMode.hidden = user.role !== "owner";
         if (user.role !== "owner" && inboxMode === "scanner") {

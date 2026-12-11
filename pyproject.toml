@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "movie-inbox"
-version = "0.10.0"
+version = "0.11.0"
 description = "Personal movie catalog, scanner and local web viewer."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -22,6 +22,9 @@ dependencies = [
 test = ["httpx2>=2,<3"]
 browser-test = ["playwright>=1.48,<2"]
 dev = ["ruff==0.16.4", "mypy>=1.11,<2"]
+# Only `movie-inbox tls init` needs it; serving TLS and deriving the pairing pin
+# do not. The Docker image installs it so the command runs inside the container.
+tls = ["cryptography>=42,<52"]
 
 [project.scripts]
 movie-inbox = "movie_inbox.cli.main:main"
@@ -35,6 +38,7 @@ where = ["src"]
     "static/*.css",
     "static/*.js",
     "static/css/*.css",
+    "static/sound/*.wav",
     "static/js/*.js",
     "static/js/core/*.js",
     "static/js/surfaces/*.js",
