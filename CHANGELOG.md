@@ -39,6 +39,9 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Cambiado
 
+- [MW1.5] Club, Bandeja y Administración adoptan el petróleo, el latón y la tipografía del mostrador VHS. Club presenta sus portadas sobre estantes. Las vistas de trabajo usan fondos opacos, controles legibles y objetivos táctiles amplios.
+- Bandeja adapta sus pestañas y filtros a pantallas chicas, agrupa el mantenimiento y mejora la legibilidad de los casos.
+
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
   móvil el panel ocupa la pantalla y mantiene visible la confirmación.

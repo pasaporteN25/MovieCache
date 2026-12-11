@@ -659,7 +659,7 @@ import { curationCounts, items, setCurationCounts } from "../core/state.js";
       export function curationThumb(item, large = false) {
         const className = large ? "curation-thumb large" : "curation-thumb";
         const title = item?.title || "Sin imagen";
-        const fallback = `<span class="${className} curation-thumb-placeholder" aria-hidden="true">${escapeHtml(title.slice(0, 18))}</span>`;
+        const fallback = `<span class="${className} curation-thumb-placeholder" aria-hidden="true">${escapeHtml(title.trim().charAt(0))}</span>`;
         if (!item?.page_image) return fallback;
         return `<span class="curation-thumb-frame ${large ? "large" : ""}">
           <img class="${className}" data-poster-image src="${escapeAttr(cachedImageSrc(item.page_image))}" alt="" loading="lazy" decoding="async">
