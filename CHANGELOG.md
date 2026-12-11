@@ -66,6 +66,14 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   deshace desde el historial como cualquier unión. `/api/curation/merge` acepta `parts`
   (las referencias en orden) y `/api/curation/compare` y cada caso traen `file_join`. Sin
   cambio de formato: `part` ya existía.
+- Curaduría ofrece «Son copias de la misma obra: unir conservando los N archivos»
+  [X12.C4, opción A] cuando cada ficha del caso trae su propio archivo (por ejemplo, la
+  copia en español y la copia en inglés). Es la misma unión revisada: queda una sola
+  ficha con todos los archivos, vista/por ver se elige una sola vez para la obra y
+  `en_catalogo` queda en sí si alguna copia lo estaba; el comparador lo avisa antes de
+  confirmar. No guarda datos nuevos: el idioma o la edición de cada copia (opción B)
+  queda para la próxima subida de esquema. Cada caso trae `file_join.copies` y
+  `file_join.file_count`.
 
 ### Cambiado
 

@@ -3542,6 +3542,8 @@ class BrowserInterfaceTests(unittest.TestCase):
             "review_id": "browser-file-join",
             "file_join": {
                 "parts": bool(file_join.get("parts")),
+                "copies": bool(file_join.get("copies")),
+                "file_count": 2,
                 "order": [disc_b["ref"], disc_a["ref"]] if file_join.get("parts") else [],
                 "files": [
                     {
@@ -3666,6 +3668,44 @@ class BrowserInterfaceTests(unittest.TestCase):
         )
         page.locator('[data-curation-filter="history"]').click()
         self.assertIn("Unión como partes", page.locator("#curationDetail").text_content() or "")
+
+    def test_curation_merges_copies_keeping_every_file(self) -> None:
+        page = self.page
+        merge_requests = self._route_file_join_case(
+            page, {"parts": False, "copies": True, "file_count": 2}, []
+        )
+        # Without one single file per entry, only the copies wording is offered.
+        self.assertEqual(
+            page.get_by_role("button", name="Unir como partes de la misma obra (CD1/CD2)").count(),
+            0,
+        )
+        page.get_by_role(
+            "button", name="Son copias de la misma obra: unir conservando los 2 archivos"
+        ).click()
+        page.wait_for_selector("#mergeComparatorDialog[open]")
+        page.wait_for_function(
+            "document.querySelector('#mergeComparatorDialog').dataset.loading === 'false'"
+        )
+        subtitle = page.locator("#mergeComparatorSubtitle").inner_text()
+        self.assertIn("Son copias de la misma obra", subtitle)
+        self.assertIn("Vista o por ver se elige una sola vez", subtitle)
+        self.assertIn("«en catálogo» queda en sí si alguna copia lo estaba", subtitle)
+        confirm = page.locator("#confirmReviewedMerge")
+        self.assertEqual(confirm.text_content(), "Unir conservando 2 archivos")
+        self.assertEqual(page.locator("[data-merge-part-choice]").count(), 0)
+        self.assertTrue(confirm.is_disabled())
+        page.locator('[data-merge-choice="status"][value="lawrence-b::catalog.json"]').check()
+        confirm.click()
+        page.wait_for_function("!document.querySelector('#mergeComparatorDialog').open")
+
+        self.assertEqual(len(merge_requests), 1)
+        # The same merge as ever: no parts, no new data.
+        self.assertNotIn("parts", merge_requests[0])
+        self.assertEqual(merge_requests[0]["choices"]["status"], "lawrence-b::catalog.json")
+        page.wait_for_function(
+            "(document.querySelector('#curationFeedback')?.textContent || '')"
+            ".includes('Copias unidas')"
+        )
 
     def test_catalog_compare_mode_refine_keeps_external_pick_and_searches_local_only(self) -> None:
         page = self.page

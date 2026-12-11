@@ -108,6 +108,21 @@ class DomainTests(unittest.TestCase):
             with self.assertRaises(MergeReviewError):
                 apply_part_order({"id": "x"}, _members(items), ["lawrence-a", "lawrence-b"])
 
+    def test_copies_need_files_of_their_own_but_not_a_single_one(self) -> None:
+        # [X12 C4-A] Two files in one entry are still copies, not parts.
+        two_files = _disc_rows()
+        two_files[0]["local_files"].append(
+            {"path": "/media/Lawrence ES.avi", "name": "Lawrence ES.avi"}
+        )
+        plan = file_join_plan(_members(two_files))
+        self.assertEqual((plan["copies"], plan["parts"], plan["file_count"]), (True, False, 3))
+        no_file = _disc_rows()
+        no_file[1]["local_files"] = []
+        shared = _disc_rows()
+        shared[1]["local_files"] = list(shared[0]["local_files"])
+        for rows in (no_file, shared):
+            self.assertFalse(file_join_plan(_members(rows))["copies"])
+
     def test_the_order_has_to_name_every_entry_once(self) -> None:
         members = _members(_disc_rows())
         for order in (["lawrence-a"], ["lawrence-a", "lawrence-a"], ["lawrence-a", "other"]):
@@ -210,6 +225,29 @@ class WorkflowTests(unittest.TestCase):
             {row["name"]: row["part"] for row in item.local_files},
             {"Lawrence CD1.avi": "1", "Lawrence CD2.avi": "2"},
         )
+
+    def test_merging_copies_keeps_every_file_and_ors_availability(self) -> None:
+        # [X12 C4-A] "Son copias" is the plain merge: nothing new is stored.
+        (case,) = [
+            case
+            for case in build_curation_payload(_rows(self.repository, self.path))["cases"]
+            if case["type"] == "duplicate"
+        ]
+        self.assertEqual(case["file_join"], {"parts": True, "copies": True, "file_count": 2})
+        reference_a, reference_b = self._references()
+        with self.assertRaises(MergeReviewError):
+            # Watched or to watch is chosen once, for the work.
+            self.workflow.merge_group(self.members, history_mode="session", session_id="s")
+        self.workflow.merge_group(
+            self.members,
+            choices={"status": reference_b, "rating": reference_a},
+            history_mode="session",
+            session_id="s",
+        )
+        (item,) = self.repository.read()
+        self.assertEqual(len(item.local_files), 2)
+        self.assertTrue(item.en_catalogo)
+        self.assertEqual(item.status, "to_watch")
 
     def test_a_plain_merge_leaves_the_parts_alone(self) -> None:
         reference_a, _ = self._references()

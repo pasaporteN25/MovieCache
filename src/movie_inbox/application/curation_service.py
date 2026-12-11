@@ -136,9 +136,9 @@ def _duplicate_cases(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _file_join_hint(members: list[tuple[str, Mapping[str, Any]]]) -> dict[str, Any]:
-    """[X12 C5-bis] Which file-keeping merges the case can offer; the merge re-checks."""
+    """[X12 C5-bis / C4-A] Which file-keeping merges the case can offer."""
     plan = file_join_plan(members)
-    return {"parts": plan["parts"]}
+    return {key: plan[key] for key in ("parts", "copies", "file_count")}
 
 
 def _related_groups(items: list[dict[str, Any]]) -> list[dict[str, Any]]:

@@ -23,8 +23,9 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
       // (its ref, or "left"/"right" for a pair), 1..N.
       export let mergePartChoices = {};
 
-      // `mode`: "" (a plain merge) or "parts" -- the same reviewed merge, which
-      // also numbers each entry's file as part 1, 2... of one copy.
+      // `mode`: "" (a plain merge), "copies" -- the same merge, worded as copies
+      // of one work that keeps every file -- or "parts" -- the same reviewed
+      // merge, which also numbers each entry's file as part 1, 2... of one copy.
       export async function openInternalMergeComparator(entry, { mode = "" } = {}) {
         if (Array.isArray(entry?.members) && entry.members.length >= 2) {
           await openMergeComparator({
@@ -204,6 +205,7 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
         }
 
         if (mergeContext?.mode === "parts") renderPartsMergeHeader();
+        if (mergeContext?.mode === "copies") renderCopiesMergeHeader();
 
         const visibleFields = mergeReview.fields.filter((field) => (
           fields.mergeShowAllFields.checked || field.different
@@ -249,6 +251,16 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
           ? "Unir como partes de la misma obra: queda una sola ficha y cada archivo se numera como parte 1, 2… en el orden que elijas."
           : "Estas entradas no se pueden unir como partes: cada una tiene que traer un único archivo propio.";
         fields.confirmReviewedMerge.textContent = `Unir como ${count} partes`;
+      }
+
+      // [X12 C4-A] Copies are not a new kind of data: the merge already keeps
+      // every file and ORs en_catalogo. What changes is saying so up front.
+      export function renderCopiesMergeHeader() {
+        const count = Number(mergeReview.file_join?.file_count || 0);
+        fields.mergeComparatorSubtitle.textContent = mergeReview.file_join?.copies
+          ? `Son copias de la misma obra: queda una sola ficha con los ${count} archivos. Vista o por ver se elige una sola vez para la obra, y «en catálogo» queda en sí si alguna copia lo estaba.`
+          : "Estas entradas no se pueden unir como copias: cada una tiene que traer su propio archivo.";
+        fields.confirmReviewedMerge.textContent = `Unir conservando ${count} archivos`;
       }
 
       export function mergePartsSection() {
@@ -550,14 +562,18 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
         ));
         const different = mergeReview.different_count || 0;
         const partsMode = mergeContext?.mode === "parts";
-        const partsBlocked = partsMode && (!mergeReview.file_join?.parts || !mergePartOrder());
+        const modeBlocked = (partsMode && (!mergeReview.file_join?.parts || !mergePartOrder()))
+          || (mergeContext?.mode === "copies" && !mergeReview.file_join?.copies);
         fields.mergeDecisionStatus.textContent = unresolved.length
           ? `${unresolved.length} ${unresolved.length === 1 ? "decisión pendiente" : "decisiones pendientes"}`
-          : partsBlocked
-            ? (mergeReview.file_join?.parts ? "Cada parte tiene que usarse una sola vez" : "No se pueden unir como partes")
-            : partsMode ? "Resultado listo para unir como partes" : "Resultado listo para combinar";
+          : modeBlocked
+            ? (!partsMode
+                ? "No se pueden unir como copias"
+                : mergeReview.file_join?.parts ? "Cada parte tiene que usarse una sola vez" : "No se pueden unir como partes")
+            : partsMode ? "Resultado listo para unir como partes"
+              : mergeContext?.mode === "copies" ? "Resultado listo para unir las copias" : "Resultado listo para combinar";
         fields.mergeDecisionMeta.textContent = `${different} ${different === 1 ? "diferencia" : "diferencias"} revisadas`;
-        fields.confirmReviewedMerge.disabled = mergeSubmitting || unresolved.length > 0 || partsBlocked;
+        fields.confirmReviewedMerge.disabled = mergeSubmitting || unresolved.length > 0 || modeBlocked;
       }
 
       export async function submitReviewedMerge() {
@@ -589,6 +605,7 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
             };
           }
           const partsMerge = mergeContext.mode === "parts";
+          const copiesMerge = mergeContext.mode === "copies";
           if (partsMerge) {
             const order = mergePartOrder();
             if (!order) throw new Error("Elegí una parte distinta para cada archivo.");
@@ -619,7 +636,9 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
           // [X12 D] Whatever picked these works for merging can let go of them.
           document.dispatchEvent(new CustomEvent("movie-inbox:merged"));
           setCurationFeedback(
-            partsMerge ? "Entradas unidas como partes de la misma obra" : "Entradas combinadas",
+            partsMerge
+              ? "Entradas unidas como partes de la misma obra"
+              : copiesMerge ? "Copias unidas: la ficha conserva todos los archivos" : "Entradas combinadas",
             "success",
             payload.operation
           );

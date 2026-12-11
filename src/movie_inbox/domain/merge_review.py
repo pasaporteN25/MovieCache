@@ -385,7 +385,10 @@ def apply_reviewed_merge(
 
 
 def file_join_plan(members: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[str, Any]:
-    """[X12 C5-bis] Whether a reviewed merge can also number its files as parts.
+    """[X12 C5-bis / C4-A] Which file-keeping merges fit these entries.
+
+    `copies`: every entry brings at least one file of its own (no file shared),
+    so the merge keeps them all as copies of one work. Nothing new is stored.
 
     Joining "as parts" means the entries are CD1, CD2... of one copy of one
     work. That only reads clearly when every entry brings exactly one file of
@@ -397,9 +400,11 @@ def file_join_plan(members: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[str
     files: list[dict[str, Any]] = []
     keys: list[str] = []
     single = len(members) >= 2
+    every_has_files = len(members) >= 2
     for reference, item in members:
         rows = _member_local_files(item)
         single = single and len(rows) == 1
+        every_has_files = every_has_files and bool(rows)
         for row in rows:
             keys.append(local_file_key(row))
             files.append(
@@ -410,14 +415,21 @@ def file_join_plan(members: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[str
                     "detected_part": detect_media_part(str(row.get("name") or "")),
                 }
             )
-    parts = single and len(set(keys)) == len(keys)
+    separate = len(set(keys)) == len(keys)
+    parts = single and separate
     order = list(references)
     if parts:
         detected = {row["ref"]: row["detected_part"] for row in files}
         numbers = [detected[reference] for reference in references]
         if all(numbers) and len({int(number) for number in numbers}) == len(numbers):
             order = sorted(references, key=lambda reference: int(detected[reference]))
-    return {"parts": parts, "order": order if parts else [], "files": files}
+    return {
+        "parts": parts,
+        "copies": every_has_files and separate,
+        "file_count": len(set(keys)),
+        "order": order if parts else [],
+        "files": files,
+    }
 
 
 def apply_part_order(
