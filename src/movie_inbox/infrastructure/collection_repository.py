@@ -203,6 +203,29 @@ class SqliteCollectionRepository:
                     f"Cannot change collection visibility in: {self.path}"
                 ) from error
 
+    def set_devices_and_charades(self, collection_id: str, enabled: bool) -> bool:
+        """[IP6/IP8] Let a person or topic collection into Charades and the device API.
+
+        The service decides who may and for which kinds; this only stores it.
+        `updated_at` is left alone: the collection's content did not change.
+        """
+
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    cursor = connection.execute(
+                        """UPDATE curated_collections SET feeds_devices_and_charades = ?
+                        WHERE id = ? AND feeds_devices_and_charades != ?""",
+                        (int(enabled), collection_id, int(enabled)),
+                    )
+                    connection.commit()
+                    return cursor.rowcount > 0
+            except sqlite3.Error as error:
+                raise CollectionRepositoryError(
+                    f"Cannot change collection devices and charades in: {self.path}"
+                ) from error
+
     def get_by_derived_library_id(self, library_id: str) -> CuratedCollection | None:
         with self._thread_lock:
             try:
@@ -433,6 +456,7 @@ def collection_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> Cur
         derived_person_id=person_id,
         derived_person_role=str(row["derived_person_role"] or "") if person_id else "",
         person=person,
+        devices_and_charades_enabled=bool(row["feeds_devices_and_charades"]),
     )
 
 

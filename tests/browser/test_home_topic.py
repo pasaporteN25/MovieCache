@@ -229,3 +229,13 @@ class HomeTopicImportTests(unittest.TestCase):
         self.assertEqual(
             self.page.locator("#collectionDetailKicker").text_content(), "Colección del Club"
         )
+        # Owner's decision of 2026-12-10 (question 5): out of Charades and the
+        # phone until the owner lets it in, from the same place as publishing.
+        devices = self.page.locator("#collectionDevicesButton")
+        self.assertTrue(devices.is_visible())
+        self.assertEqual(devices.text_content(), "Incluir en Charadas y en el teléfono")
+        devices.click()
+        self.page.wait_for_function(
+            "document.querySelector('#collectionDevicesButton')?.textContent"
+            " === 'Quitar de Charadas y del teléfono'"
+        )

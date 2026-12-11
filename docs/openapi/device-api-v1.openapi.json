@@ -109,14 +109,14 @@
     "/api/v1/collections": {
       "get": {
         "operationId": "listFollowedCollections",
-        "description": "Collections this account follows. Only followed ones: a device replica holds what its owner reads, not a directory of the instance. Items are fetched separately so a long collection cannot make this response unbounded.",
+        "description": "Collections this account follows. Only followed ones: a device replica holds what its owner reads, not a directory of the instance. Items are fetched separately so a long collection cannot make this response unbounded. A person collection or a FilmAffinity topic collection is listed only while the instance owner lets it into the device API (off by default): when the owner turns it off it simply disappears from this list, exactly as if the account had stopped following it, and its items answer 404. A client should drop it from its replica, not show it as empty.",
         "responses": {"200": {"description": "Followed collections", "content": {"application/json": {"schema": {"type": "object", "properties": {"collections": {"type": "array", "items": {"$ref": "#/components/schemas/CollectionSummary"}}}}}}}, "401": {"$ref": "#/components/responses/Unauthorized"}}
       }
     },
     "/api/v1/collections/{collectionId}/items": {
       "get": {
         "operationId": "listCollectionItems",
-        "description": "Works in one followed collection, paged. A collection item carries no personal state: following a collection does not copy its works into your catalogue, so there is no status, rating or review to report. Answers 404 once the account stops following it.",
+        "description": "Works in one followed collection, paged. A collection item carries no personal state: following a collection does not copy its works into your catalogue, so there is no status, rating or review to report. Answers 404 once the account stops following it, and for a person or topic collection the owner keeps out of the device API.",
         "parameters": [
           {"name": "collectionId", "in": "path", "required": true, "schema": {"type": "string"}},
           {"name": "cursor", "in": "query", "required": false, "schema": {"type": "string"}},

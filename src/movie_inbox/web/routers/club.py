@@ -13,6 +13,8 @@ from movie_inbox.application.collection_service import (
     CollectionItemNotFound,
     CollectionNotFound,
     CollectionNotPublishable,
+    DevicesAndCharadesForbidden,
+    DevicesAndCharadesNotToggleable,
     OriginAcknowledgementRequired,
 )
 from movie_inbox.application.identity_repository import IdentityRepositoryError
@@ -161,6 +163,39 @@ def set_collection_visibility(
             {"ok": False, "reason": "origin_acknowledgement_required", "notice": error.notice},
             status_code=409,
         )
+    except CollectionRepositoryError:
+        return error_response("collection_store_unavailable", 503)
+
+
+@router.post("/api/collections/{collection_id}/devices-and-charades")
+def set_collection_devices_and_charades(
+    collection_id: str,
+    request: Request,
+    body: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[IP6/IP8] The owner lets a person or topic collection into Charades and
+    the device API (`{"enabled": true}`), or takes it out again.
+
+    A member gets 403; any other kind of collection, 400 `not_toggleable`.
+    """
+
+    identity = require_ready_identity(request)
+    collection_service = request.app.state.collection_service
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        return error_response("enabled_must_be_boolean", 400)
+    try:
+        return JSONResponse(
+            collection_service.set_devices_and_charades(
+                identity.user.id, collection_id, enabled, is_owner=identity.user.is_owner
+            )
+        )
+    except CollectionNotFound:
+        return error_response("collection_not_found", 404)
+    except DevicesAndCharadesForbidden:
+        return error_response("owner_required", 403)
+    except DevicesAndCharadesNotToggleable:
+        return error_response("not_toggleable", 400)
     except CollectionRepositoryError:
         return error_response("collection_store_unavailable", 503)
 

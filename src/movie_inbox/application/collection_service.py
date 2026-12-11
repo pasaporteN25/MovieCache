@@ -12,7 +12,6 @@ from movie_inbox.domain.collections import (
     CuratedCollection,
     catalog_item_from_collection,
 )
-from movie_inbox.domain.filmaffinity_topics import KIND_TOPIC, filmaffinity_topic_link
 from movie_inbox.domain.work_identity import (
     CatalogComparisonIndex,
     catalog_membership,
@@ -30,6 +29,14 @@ class CollectionItemNotFound(ValueError):
 
 class CollectionNotPublishable(ValueError):
     """Raised when a collection cannot be published or withdrawn by this user."""
+
+
+class DevicesAndCharadesForbidden(ValueError):
+    """Only the instance owner decides what feeds Charades and the device API."""
+
+
+class DevicesAndCharadesNotToggleable(ValueError):
+    """Only person and FilmAffinity topic collections have that switch."""
 
 
 class OriginAcknowledgementRequired(ValueError):
@@ -63,6 +70,47 @@ class CollectionService:
             for collection in self.repository.list_accessible(user_id)
             if collection.followed
         ]
+
+    def device_collections(self, user_id: str) -> list[CuratedCollection]:
+        """The followed collections Charades and the device API may read.
+
+        [IP6/IP8] Person and topic collections only once the owner lets them
+        in (`feeds_devices_and_charades`); every other followed collection
+        always. A collection left out is absent, not empty: the phone stops
+        seeing it and its id answers 404.
+        """
+
+        return [
+            collection
+            for collection in self.followed_collections(user_id)
+            if collection.feeds_devices_and_charades
+        ]
+
+    def set_devices_and_charades(
+        self, user_id: str, collection_id: str, enabled: bool, *, is_owner: bool
+    ) -> dict[str, Any]:
+        """[IP6/IP8] The owner lets a person or topic collection into Charades
+        and the device API, or takes it out again (owner's decision of
+        2026-12-10, question 5)."""
+
+        collection = self._require_collection(user_id, collection_id)
+        if not is_owner:
+            raise DevicesAndCharadesForbidden("Only the owner decides this")
+        if not collection.toggles_devices_and_charades:
+            raise DevicesAndCharadesNotToggleable(
+                "Only person and topic collections can be switched"
+            )
+        changed = self.repository.set_devices_and_charades(collection.id, enabled)
+        updated = self._require_collection(user_id, collection_id)
+        return {
+            "ok": True,
+            "reason": "included" if enabled else "excluded",
+            "changed": changed,
+            "collection": {
+                **self._summary(updated),
+                "publishable": self._publishable(updated, user_id),
+            },
+        }
 
     def collection_detail(
         self,
@@ -131,15 +179,7 @@ class CollectionService:
 
     @staticmethod
     def _publishable(collection: CuratedCollection, user_id: str) -> bool:
-        if (
-            collection.owner_user_id != user_id
-            or collection.built_in
-            or collection.derived_library_id
-            or collection.source_kind != "import"
-        ):
-            return False
-        link = filmaffinity_topic_link(collection.source_url)
-        return link is not None and link.kind == KIND_TOPIC
+        return collection.owner_user_id == user_id and collection.is_filmaffinity_topic
 
     def set_following(
         self,
@@ -277,6 +317,9 @@ def collection_summary(collection: CuratedCollection) -> dict[str, Any]:
         "created_at": collection.created_at,
         "updated_at": collection.updated_at,
         "followed": collection.followed,
+        # [IP6/IP8] False for a person or topic collection until the owner
+        # lets it into Charades and the device API; always true otherwise.
+        "feeds_devices_and_charades": collection.feeds_devices_and_charades,
         "owner": None
         if collection.kind == "person"
         else {

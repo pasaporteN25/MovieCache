@@ -109,6 +109,7 @@ import { scannerQueue } from "../surfaces/inbox-scanner.js";
         collectionDetailSource: document.querySelector("#collectionDetailSource"),
         collectionFollowButton: document.querySelector("#collectionFollowButton"),
         collectionPublishButton: document.querySelector("#collectionPublishButton"),
+        collectionDevicesButton: document.querySelector("#collectionDevicesButton"),
         collectionStats: document.querySelector("#collectionStats"),
         selectMissingCollectionItems: document.querySelector("#selectMissingCollectionItems"),
         collectionSelectionSummary: document.querySelector("#collectionSelectionSummary"),

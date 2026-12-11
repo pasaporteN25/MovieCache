@@ -336,6 +336,12 @@ import { members } from "./admin-members.js";
         fields.collectionPublishButton.textContent = selectedCollection.visibility === "published"
           ? "Volver a privada"
           : "Publicar en el Club";
+        // Decisión del owner (2026-12-10, pregunta 5): un tema queda fuera de Charadas y del
+        // teléfono hasta que el owner lo incluye. Mismo lugar y estilo que publicar.
+        fields.collectionDevicesButton.hidden = !publishable;
+        fields.collectionDevicesButton.textContent = selectedCollection.feeds_devices_and_charades
+          ? "Quitar de Charadas y del teléfono"
+          : "Incluir en Charadas y en el teléfono";
         const sourceUrl = String(selectedCollection.source_url || "");
         fields.collectionDetailSource.hidden = !sourceUrl;
         fields.collectionDetailSource.href = sourceUrl || "#";
@@ -451,6 +457,35 @@ import { members } from "./admin-members.js";
           setClubFeedback("No pudimos cambiar la publicación. Volvé a intentar.", "error");
         } finally {
           fields.collectionPublishButton.disabled = false;
+        }
+      }
+
+      export async function toggleCollectionDevices() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const enabled = !collection.feeds_devices_and_charades;
+        fields.collectionDevicesButton.disabled = true;
+        try {
+          const response = await apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/devices-and-charades`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled })
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(enabled
+            ? "La colección ya entra en Charadas y en el teléfono."
+            : "La colección salió de Charadas y del teléfono.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar Charadas y el teléfono. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionDevicesButton.disabled = false;
         }
       }
 

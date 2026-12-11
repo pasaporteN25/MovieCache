@@ -8,9 +8,9 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v27 apenas se
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v28 apenas se
   abre, y la 0.10.0 se niega a abrirlo después. La v27 agrega las personas (directores y
-  reparto) [IP3]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
+  reparto) [IP3]; la v28, el interruptor de Charadas y teléfono por colección [IP6/IP8]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
@@ -49,7 +49,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   despublica; pedir de nuevo esa persona la vuelve a publicar con sus seguidores.
   `/api/v1/collections` agrega `kind` (`curated`, `library` o `person`) y, para
   personas, `person` (nombre, rol e ids), sin decir quién la agregó ni quién la sigue;
-  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas. El backup
+  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas (ver el
+  interruptor del owner más abajo). El backup
   de la instancia incluye las personas, sus alias y sus casos.
 - El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
   pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
@@ -108,6 +109,19 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   sin fusionar. Publicarla en el Club es una acción explícita del owner
   (`POST /api/collections/{id}/visibility`, botón «Publicar en el Club»), que responde
   409 con el aviso de origen hasta que se confirma.
+- Las colecciones de personas y de temas de FilmAffinity no entran en Charadas ni en la
+  API del teléfono salvo que el owner lo decida, colección por colección [IP6/IP8]
+  (decisión del owner del 2026-12-10). `instance.db` pasa a v28 con la columna
+  `curated_collections.feeds_devices_and_charades` (0 por defecto, así que lo que ya
+  existía queda afuera). El resumen de colección (`GET /api/collections` y el detalle)
+  suma `feeds_devices_and_charades`: arranca en `false` para personas y temas y es
+  siempre `true` para el resto. `POST /api/collections/{id}/devices-and-charades` con
+  `{"enabled": bool}` lo cambia: sólo el owner (un miembro recibe 403 `owner_required`)
+  y sólo para personas y temas (otra colección, 400 `not_toggleable`). Apagada, Charadas
+  no la usa y `/api/v1/collections` no la lista (sus ítems responden 404), igual que si
+  se hubiera dejado de seguir; encendida, se comporta como cualquier colección seguida.
+  En el detalle de una colección de tema, el owner tiene «Incluir en Charadas y en el
+  teléfono» / «Quitar de Charadas y del teléfono» junto a «Publicar en el Club».
 
 ### Cambiado
 
