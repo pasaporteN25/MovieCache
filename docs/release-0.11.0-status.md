@@ -51,6 +51,7 @@ v0.10.0 ya ocurrieron. `tareas.md` mantiene el detalle; este documento ordena su
 ## Antes de cerrar la release
 
 Fijar el corte de alcance y ejecutar `docs/release-checklist.md` con CI del commit
-final. La base de instancia migra v23→v25 y no permite volver a 0.10.0 sobre ella:
-backup antes de actualizar. X11 cambia una vez todos los ids de una réplica antigua;
+final. La base de instancia migra v23→v25 y el catálogo SQLite v6→v7 (JSON portable
+v10→v11, [X12.C5], aceptado por el owner el 2026-12-10). Ninguna de las dos permite
+volver a 0.10.0: backup completo antes de actualizar. X11 cambia una vez todos los ids de una réplica antigua;
 sincronizar cambios pendientes antes de renovar esa réplica.

@@ -1,10 +1,13 @@
 # X12 C — lo que faltaba de Curaduría (C3–C6) — 2026-12-10
 
 Rama `feature/x12c-curation`. C3, C5 y C6 quedaron implementados del lado del servidor
-(un commit por punto). **C4 no se implementó**: tal como está planteado, choca con la
-invariante 2 y necesita que el owner elija un diseño. Abajo está la propuesta. Al final
-quedan las decisiones que se tomaron por defecto en C3, C5 y C6, para que el owner las
-confirme.
+(un commit por punto). C4 necesitaba que el owner eligiera un diseño, porque tal como
+estaba planteado chocaba con la invariante 2. Abajo está la propuesta. Al final quedan
+las decisiones que se tomaron por defecto en C3, C5 y C6, para que el owner las confirme.
+
+**Actualización 2026-12-10:** el owner decidió C4 (opción A ahora y B después) y C5
+(las dos lecturas). C4-A y C5-bis ya están implementados. El detalle está en cada
+sección, bajo «Decidido por el owner 2026-12-10».
 
 ## C4. Dos copias o idiomas en la biblioteca: propuesta
 
@@ -55,14 +58,30 @@ y dejar claro que el estado vista/por ver se elige una sola vez. Si el owner eli
 conviene diseñarlo junto con la próxima subida de esquema, para no volver a cambiar el
 formato de los catálogos en la misma release.
 
-**Preguntas para el owner:**
+**Preguntas que tenía el owner** (la primera ya tiene respuesta; las otras dos siguen
+abiertas para B):
 
 1. ¿Alcanza con A, o hace falta guardar el idioma o la edición de cada copia (B)?
 2. Si es B: ¿texto libre (`label`) o una lista cerrada de idiomas (`languages`)?
 3. ¿El scanner tiene que proponer el idioma a partir del nombre del archivo, o sólo se
    carga a mano?
 
-## C5. Unir como partes: implementado, con una lectura alternativa
+### Decidido por el owner 2026-12-10
+
+- **A ahora.** Ya está implementado. En un caso donde cada ficha trae su propio archivo
+  (ninguno compartido), Curaduría ofrece «Son copias de la misma obra: unir conservando
+  los N archivos». Es la misma unión revisada (`/api/curation/compare` y `/merge`) y no
+  guarda datos nuevos. Antes de confirmar, el comparador avisa que vista/por ver se
+  elige una sola vez para la obra y que `en_catalogo` queda en sí si alguna copia lo
+  estaba (OR). Para saber cuándo ofrecerlo, el caso trae `file_join.copies` y
+  `file_join.file_count`. No es un campo del catálogo.
+- **B después**, junto con la próxima subida de esquema. B es el idioma o la edición
+  de cada copia (`local_files[].label` o `languages`). No entra en la 0.11.0, para no
+  cambiar dos veces el formato de los catálogos en la misma release. Las preguntas 2 y 3
+  siguen abiertas para ese momento.
+- C (relación «copias» entre fichas) queda descartada.
+
+## C5. Unir como partes: las dos lecturas
 
 Lo implementado sigue lo que pidió el coordinador: es una **relación entre fichas
 distintas, no una fusión**. Una decisión de Curaduría `related` lleva `relation` ∈
@@ -88,6 +107,27 @@ relacionarlas. Eso sería un C5-bis: una variante de la unión revisada que escr
 - Ninguna pantalla consume la relación fuera de Curaduría: la ficha, Colección y Club no
   la muestran. Mostrar «Partes relacionadas» en la ficha queda para el frente visual,
   si el owner lo quiere.
+
+### Decidido por el owner 2026-12-10
+
+- **Las dos lecturas.** La relación entre obras distintas (`related` con `parts`,
+  `seasons` o `cuts`) se queda. La subida de formato que trae (JSON v11 y SQLite v7)
+  está aceptada para la 0.11.0, con backup recomendado antes de actualizar (CHANGELOG,
+  «Antes de actualizar», y `docs/docker.md`, «Actualizacion»).
+- **C5-bis, implementado.** «Unir como partes de la misma obra (CD1/CD2)» es la unión
+  revisada (`merge_review`) que además escribe `local_files[].part` = 1, 2… en el
+  archivo de cada ficha, en el orden que elige la persona. Por defecto, el orden es el
+  que dicen los nombres (`detect_media_part`: `CD1`, `disc 2`, `part 3`), si todos lo
+  dicen y ningún número se repite. Si no, es el orden del caso. `/api/curation/merge`
+  acepta `parts` (las referencias en orden). La operación queda en el historial como
+  `merge_parts` y se deshace como cualquier unión. El estado personal distinto se sigue
+  eligiendo a mano y los `locked_fields` se respetan como en toda unión. No cambia el
+  esquema.
+- Decisión por defecto (a confirmar): «partes» sólo se ofrece si **cada ficha trae
+  exactamente un archivo propio**. Si una ficha trae dos archivos, no se sabe si son
+  copias o partes. En ese caso sólo se ofrece «son copias», y el servidor rechaza
+  `parts` con 400. `local_files` no es un campo bloqueable, así que escribir `part` no
+  pisa ningún bloqueo.
 
 ## Decisiones tomadas por defecto (a confirmar)
 
@@ -120,9 +160,10 @@ relacionarlas. Eso sería un C5-bis: una variante de la unión revisada que escr
 
 - C5 sube el **JSON portable a v11** y el **SQLite de catálogo a v7**. Hasta ahora la
   release 0.11.0 decía que los catálogos no cambiaban de formato. Ahora sí cambian, y
-  la 0.10.0 no puede abrirlos después de actualizar. Ya está en el CHANGELOG, en «Antes
-  de actualizar». Falta actualizar `docs/release-0.11.0-status.md` y la descripción del
-  PR, que este frente no tocó.
+  la 0.10.0 no puede abrirlos después de actualizar. El owner lo aceptó el 2026-12-10.
+  El pedido de backup está en el CHANGELOG («Antes de actualizar»), en `docs/docker.md`
+  («Actualizacion»), en `docs/release-0.11.0-status.md` y en
+  `docs/release-0.11.0-pr-description.md`.
 - Si otra tarea de esta tanda también sube `SCHEMA_VERSION` o
   `DATABASE_SCHEMA_VERSION`, al integrar va a haber un conflicto de números. Hay que
   renumerar una de las dos, no fusionarlas a ciegas.

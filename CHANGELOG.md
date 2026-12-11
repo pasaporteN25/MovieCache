@@ -13,10 +13,13 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
-- **Los catálogos también cambian de formato [X12.C5].** `movie-inbox.db` pasa del
-  esquema v6 al v7 al abrirse y las exportaciones JSON pasan de v10 a v11; la 0.10.0
-  no abre ninguno de los dos después. Las decisiones de Curaduría existentes se
-  conservan tal cual.
+- **Los catálogos también cambian de formato [X12.C5]: hacé backup también de ellos.**
+  `movie-inbox.db` pasa del esquema v6 al v7 al abrirse y las exportaciones JSON pasan
+  de v10 a v11; la 0.10.0 no abre ninguno de los dos después. Las decisiones de
+  Curaduría existentes se conservan tal cual. Antes de actualizar, sacá un backup
+  completo de la instancia (`movie-inbox backup create`, o `scripts/docker-backup.sh`
+  en Docker): cubre `instance.db` y `movie-inbox.db`. Para volver a la 0.10.0 hay que
+  restaurar ese backup.
 
 ### Agregado
 

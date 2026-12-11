@@ -23,8 +23,9 @@ Incluye reglas de ramas para Claude/Codex, una plantilla mínima de PR y un esta
 ordenado de master, release y backlog. El alcance sigue abierto: no es el cierre
 ni el tag definitivo de 0.11.0.
 
-Antes de actualizar, guardar backup de `instance.db`: la migración v23→v25 impide
-abrir esa base con 0.10.0. X11 cambia una vez los ids de réplicas anteriores;
+Antes de actualizar, guardar backup completo (`instance.db` y `movie-inbox.db`): la
+migración v23→v25 de la instancia y la v6→v7 del catálogo (JSON portable v10→v11,
+[X12.C5]) impiden abrir esas bases con 0.10.0. X11 cambia una vez los ids de réplicas anteriores;
 sincronizar sus cambios pendientes antes de renovar la réplica.
 
 Validación local: 1.159 pruebas unitarias (9 omitidas), checks de Ruff/formato/mypy,
