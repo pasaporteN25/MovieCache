@@ -33,6 +33,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   máquina y no deja pisar una clave que llega por `--tmdb-read-access-token-file`. La
   pantalla permite administrar la clave sin mostrar su valor y advierte cuando la conexión
   no permite guardarla.
+- El owner puede repartir las obras pendientes de Charadas en cuatro dificultades, con teclado o pantalla táctil, avance guardado y deshacer la última decisión.
+
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
   más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla
