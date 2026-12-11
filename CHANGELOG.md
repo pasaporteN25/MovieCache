@@ -73,6 +73,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   sintético de 5250 fichas: carga JSON 3,9 s → 1,8 s, duplicados 2,5 s → 0,46 s,
   membresía de 200 obras 7,7 s → 2,8 s y 65 búsquedas 79 s → 8,9 s. La búsqueda
   devuelve lo mismo: Search Lab sigue con precisión de auto-match 1.000.
+- Bandeja adapta sus pestañas y filtros a pantallas chicas, agrupa el mantenimiento y mejora la legibilidad de los casos.
+
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
   móvil el panel ocupa la pantalla y mantiene visible la confirmación.

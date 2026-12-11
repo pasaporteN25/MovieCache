@@ -1,4 +1,5 @@
-      .curation-view { display: grid; gap: 0; }
+      .curation-view { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+      .curation-view > *, .inbox-mode-panel { min-width: 0; }
       .curation-heading {
         align-items: end;
         display: flex;
@@ -29,6 +30,9 @@
         justify-content: end;
       }
       .curation-heading-actions button { width: auto; }
+      .curation-maintenance summary { cursor: pointer; min-height: 44px; padding: 12px; }
+      .curation-maintenance summary:focus-visible { outline: 3px solid var(--teal); outline-offset: 2px; }
+      .curation-maintenance[open] .curation-heading-actions { padding: 8px 0; }
       .history-mode-control {
         align-items: center;
         background: var(--surface-control);
@@ -217,6 +221,7 @@
         font-style: italic;
         line-height: 1;
         margin: 4px 0 0;
+        overflow-wrap: anywhere;
         text-transform: uppercase;
       }
       .curation-case-kicker,
@@ -276,12 +281,11 @@
         grid-template-columns: 96px minmax(0, 1fr);
       }
       .curation-record h4 {
-        font-family: var(--font-display);
-        font-size: var(--text-curation-entry-title);
+        font-family: inherit;
+        font-size: var(--text-small);
         line-height: 1.08;
         margin: 0 0 7px;
         overflow-wrap: anywhere;
-        text-transform: uppercase;
       }
       .curation-open-record { justify-self: start; width: auto; }
       .curation-single-record { max-width: 620px; }
@@ -312,6 +316,7 @@
         gap: 2px;
         margin-bottom: 14px;
         overflow-x: auto;
+        min-width: 0;
         padding: 5px 0;
       }
 
@@ -319,8 +324,10 @@
         background: transparent;
         border: 0;
         color: var(--muted);
-        min-height: 40px;
+        flex: 0 0 auto;
+        min-height: 44px;
         padding: 8px 12px;
+        white-space: nowrap;
         width: auto;
       }
       .inbox-mode-tabs button {
@@ -446,7 +453,7 @@
 }
 
 @media (max-width: 640px) {
-.curation-heading { align-items: stretch; display: grid;
+.curation-heading { align-items: stretch; display: grid; gap: 4px; padding: 8px 0;
         }
 
 .curation-heading > button { width: 100%;
@@ -469,6 +476,11 @@
         .curation-detail { padding: 16px 13px; }
 
         .curation-heading h2 { font-size: 30px; }
+        .curation-heading p { margin-top: 3px; }
+        .inbox-mode-tabs, .scope-strip { margin-bottom: 4px; }
+        .scope-strip { gap: 4px; padding: 4px 0; }
+        .curation-feedback:empty { display: none; }
+        .curation-queue-search input { min-height: 44px; }
 
         .curation-case-heading { align-items: start; display: grid; }
 

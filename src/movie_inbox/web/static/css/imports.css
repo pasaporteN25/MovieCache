@@ -13,8 +13,8 @@
         background: rgba(34, 216, 229, 0.1);
         color: var(--teal);
       }
-      .curation-view[data-inbox-mode="imports"] .curation-heading-actions,
-      .curation-view[data-inbox-mode="scanner"] .curation-heading-actions { display: none; }
+      .curation-view[data-inbox-mode="imports"] .curation-maintenance,
+      .curation-view[data-inbox-mode="scanner"] .curation-maintenance { display: none; }
       .inbox-mode-panel[hidden] { display: none; }
       .import-inbox-panel { padding-bottom: 36px; }
       .import-workbench {
