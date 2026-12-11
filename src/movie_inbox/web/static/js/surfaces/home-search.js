@@ -2,6 +2,7 @@
 // matching propio. «+ Pendiente» escribe por /api/add (mismo camino que Colección) y
 // nunca manda action "force" ni target_id. Las recientes son personales (C2).
 import { apiFetch } from "../core/http.js";
+import { PERSON_ROLES, personPortrait, personYears } from "../core/person.js";
 import { createRecentSearches } from "../core/recent-searches.js";
 
 export const LOCAL_DEBOUNCE_MS = 150;
@@ -108,6 +109,52 @@ function thumb(image) {
     : `<span class="hs-thumb hs-thumb-empty" aria-hidden="true"></span>`;
 }
 
+function personCandidate(person, index, uid) {
+  const years = personYears(person);
+  const sources = (person.sources || []).map(source => SOURCE_LABELS[source] || source);
+  const nameId = `${uid}-person-${index}`;
+  const summaryId = `${nameId}-description`;
+  const actions = Object.entries(PERSON_ROLES).map(([role, label]) => {
+    const existing = person.existing?.collections?.find(collection => collection.role === role);
+    const action = existing ? "Seguir la existente" : "Crear y seguir";
+    const count = person.work_counts?.[role];
+    const countId = `${uid}-works-${index}-${role}`;
+    const details = [nameId, person.description ? summaryId : "", count == null ? "" : countId].filter(Boolean).join(" ");
+    return `<button class="person-role-action${existing ? " is-existing" : ""}" type="button"
+      data-person="${index}" data-role="${role}" aria-label="${action} · ${label}" aria-describedby="${details}">
+      <span class="person-role">${label}${count == null ? "" : `
+        <span class="person-role-count" id="${countId}">${escapeHtml(count)}<span class="sr-only"> ${count === 1 ? "obra" : "obras"}</span></span>`}</span>
+      <span>${action}</span>
+    </button>`;
+  }).join("");
+  return `<article class="person-candidate" aria-labelledby="${nameId}">
+    ${personPortrait(person)}
+    <div class="person-candidate-copy">
+      <p class="person-candidate-name" id="${nameId}"><strong>${escapeHtml(person.name)}</strong>${years ? ` <span class="person-years">${escapeHtml(years)}</span>` : ""}</p>
+      ${person.description ? `<p id="${summaryId}">${escapeHtml(person.description)}</p>` : ""}
+      ${person.known_for?.length ? `<p><span class="person-known-label">Conocida por:</span> ${escapeHtml(person.known_for.join(", "))}</p>` : ""}
+      ${sources.length ? `<p class="person-source">${escapeHtml(sources.join(" · "))}</p>` : ""}
+    </div>
+    <div class="person-role-actions">${actions}</div>
+  </article>`;
+}
+
+const PERSON_SOURCE_NOTICES = {
+  wikidata: { unavailable: "Wikidata no está disponible en este momento." },
+  tmdb: { unavailable: "TMDb no está disponible en este momento.", not_configured: "TMDb no está configurado en esta instancia." }
+};
+
+function personSearchResults(data, candidates, uid) {
+  const notices = Object.entries(PERSON_SOURCE_NOTICES).map(([source, messages]) => messages[data.sources?.[source]]).filter(Boolean);
+  return `
+    <div class="person-results-header">
+      ${candidates.length ? '<p>Elegí la persona y el rol.</p>' : '<p>No encontramos personas.</p>'}
+      ${notices.map(notice => `<p class="person-source-notice" role="status">${notice}</p>`).join("")}
+    </div>
+    ${candidates.length ? `<div class="person-result-list">${candidates.map((person, index) => personCandidate(person, index, uid)).join("")}</div>` : ""}
+    ${data.attribution ? `<p class="person-attribution">${escapeHtml(data.attribution)}</p>` : ""}`;
+}
+
 // `/` enfoca el buscador salvo que el foco ya esté escribiendo en otro campo.
 export function isTextEntryTarget(target) {
   if (!target || target.nodeType === 9) return false;
@@ -133,17 +180,26 @@ export function mountHomeSearch(container, options = {}) {
   const externalDelay = debounce.external ?? EXTERNAL_DEBOUNCE_MS;
   let emptyCatalog = Boolean(options.emptyCatalog);
   const uid = `hs${++mountCounter}`;
-  const labelText = () => (emptyCatalog ? "Buscá la primera película que querés recordar" : "Buscar una película, serie o persona");
+  let mode = "work", personSeq = 0;
+  const labelText = () => {
+    if (mode === "person") return "Buscar por nombre";
+    return emptyCatalog ? "Buscá la primera película que querés recordar" : "Buscar una película o serie";
+  };
   let suggestionList = Array.isArray(suggestions) ? suggestions : [];
 
   container.innerHTML = `
     <div class="hs-root" data-open="false">
       <div class="hs-bar">
         <label class="hs-label" for="${uid}-input">${labelText()}</label>
+        <div class="hs-mode" role="radiogroup" aria-label="Tipo de búsqueda">
+          <label><input type="radio" name="${uid}-mode" value="work" data-mode checked><span>Obra</span></label>
+          <label><input type="radio" name="${uid}-mode" value="person" data-mode><span>Persona</span></label>
+        </div>
         <button type="button" class="hs-close" data-close>Cerrar</button>
       </div>
       <input id="${uid}-input" class="hs-input" type="search" role="combobox" autocomplete="off" spellcheck="false"
         aria-autocomplete="list" aria-expanded="false" aria-controls="${uid}-list" placeholder="Título, año o pegá un enlace">
+      <section class="person-results" aria-label="Resultados de personas" hidden></section>
       <div id="${uid}-list" class="hs-panel" role="listbox" aria-label="Resultados de búsqueda" hidden></div>
       <p id="${uid}-status" class="hs-status" role="status" aria-live="polite"></p>
     </div>`;
@@ -153,6 +209,57 @@ export function mountHomeSearch(container, options = {}) {
   const root = container.querySelector(".hs-root");
   const label = container.querySelector(".hs-label");
 
+  const personResults = container.querySelector(".person-results");
+  const personErrors = { person_not_found: "No encontramos esa persona.", tmdb_not_configured: "TMDb no está configurado en esta instancia.", person_has_no_works: "No hay obras para ese rol.", wikidata_unavailable: "Wikidata no está disponible. Reintentá.", tmdb_unavailable: "TMDb no está disponible. Reintentá." };
+  async function searchPeople() {
+    const q = query(), id = ++personSeq;
+    personResults.hidden = q.length < 2;
+    if (personResults.hidden) { personResults.innerHTML = ""; return; }
+    personResults.innerHTML = '<p class="person-results-header" role="status">Buscando personas…</p>';
+    try {
+      const response = await fetcher(`/api/people/search?q=${encodeURIComponent(q)}`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.reason);
+      if (id !== personSeq || mode !== "person") return;
+      const candidates = data.candidates || [];
+      personResults.innerHTML = personSearchResults(data, candidates, uid);
+      personResults.querySelectorAll("[data-person]").forEach(button => button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          const response = await fetcher("/api/people/collections", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ person_ref: candidates[Number(button.dataset.person)].person_ref, role: button.dataset.role, follow: true }) });
+          const result = await response.json();
+          if (!response.ok) throw new Error(result.reason);
+          status.textContent = result.created ? "Colección creada y seguida. Encontrala en Club." : "Colección existente seguida. Encontrala en Club.";
+        } catch (error) { status.textContent = personErrors[error.message] || "No pudimos crear o seguir la colección. Revisá la referencia y reintentá."; }
+        finally { button.disabled = false; }
+      }));
+    } catch {
+      if (id === personSeq) personResults.innerHTML = '<p class="person-results-header" role="status">No pudimos buscar personas. Revisá la consulta y reintentá.</p>';
+    }
+  }
+  (container.querySelectorAll?.("[data-mode]") || []).forEach(radio => radio.addEventListener("change", () => {
+    mode = radio.value;
+    ++personSeq;
+    ++seq;
+    abortAll();
+    label.textContent = labelText();
+    status.textContent = "";
+    const isPerson = mode === "person";
+    personResults.hidden = true;
+    panel.hidden = true;
+    input.placeholder = isPerson ? "Nombre de una persona" : "Título, año o pegá un enlace";
+    input.setAttribute("role", isPerson ? "searchbox" : "combobox");
+    if (isPerson) {
+      for (const attr of ["aria-autocomplete", "aria-expanded", "aria-controls", "aria-activedescendant"]) input.removeAttribute(attr);
+      open = false;
+      root.dataset.open = "false";
+      searchPeople();
+    } else {
+      input.setAttribute("aria-autocomplete", "list");
+      input.setAttribute("aria-controls", `${uid}-list`);
+      onInput();
+    }
+  }));
   let rows = [];
   let active = -1;
   let open = false;
@@ -398,6 +505,14 @@ export function mountHomeSearch(container, options = {}) {
   }
 
   function onInput() {
+    if (mode === "person") {
+      clearTimeout(localTimer);
+      ++personSeq;
+      status.textContent = "";
+      personResults.hidden = true;
+      localTimer = setTimeout(searchPeople, externalDelay);
+      return;
+    }
     abortAll();
     const q = query();
     const id = ++seq;
@@ -416,8 +531,9 @@ export function mountHomeSearch(container, options = {}) {
   }
 
   input.addEventListener("input", onInput);
-  input.addEventListener("focus", () => { if (!open) { open = true; render(); } });
+  input.addEventListener("focus", () => { if (mode === "person") return; if (!open) { open = true; render(); } });
   input.addEventListener("keydown", (event) => {
+    if (mode === "person") { if (event.key === "Enter") { event.preventDefault(); clearTimeout(localTimer); searchPeople(); } return; }
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       if (!open) { open = true; render(); }
@@ -458,6 +574,6 @@ export function mountHomeSearch(container, options = {}) {
       if (open) render();
     },
     setSuggestions(list) { suggestionList = Array.isArray(list) ? list : []; if (open) render(); },
-    destroy() { abortAll(); container.innerHTML = ""; }
+    destroy() { abortAll(); ++personSeq; container.innerHTML = ""; }
   };
 }

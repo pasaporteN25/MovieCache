@@ -1,3 +1,4 @@
+import { setupPeopleCases } from "../surfaces/people-cases.js";
 import { initializeDevices } from "../surfaces/account-devices.js";
 import { handlePosterError, handlePosterLoad } from "./card.js";
 import { handleBackCoverImageError, handleBackCoverImageLoad } from "./back-cover-images.js";
@@ -163,6 +164,7 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.clubButton.addEventListener("click", goToClub);
       fields.headerSearchButton.addEventListener("click", runSearchCommand);
       fields.headerAddButton.addEventListener("click", goToCollectionAdd);
+      setupPeopleCases();
       fields.adminButton.addEventListener("click", goToAdmin);
       fields.privacyButton.addEventListener("click", openPrivacyDialog);
       fields.logoutButton.addEventListener("click", logout);

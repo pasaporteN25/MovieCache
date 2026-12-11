@@ -1,0 +1,380 @@
+/* Fichas de personas. Metal, rotulación y señales del mostrador de Inicio. */
+:is(.hs-root, .person-collection-card, .person-collection-tools, .people-review, .collection-detail-heading.is-person) {
+  --person-surface: #0b2025;
+  --person-recess: #041219;
+  --person-divider: #28505b;
+  --person-brass: #9f8258;
+  --person-paper: #f0ddba;
+  --person-muted: #b4c7c9;
+  --person-signal: #9cdae0;
+}
+
+.hs-root .hs-label { color: var(--person-paper); }
+.hs-root .hs-input {
+  background: var(--person-recess);
+  border-color: var(--person-brass);
+  box-shadow: inset 0 2px 4px rgba(var(--scrim-rgb), .6);
+}
+.hs-root .hs-input:focus-visible { border-color: var(--teal); }
+.hs-mode {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-self: center;
+  padding: 2px;
+  border: 1px solid var(--person-brass);
+  border-radius: var(--radius-control);
+  background: var(--person-recess);
+  box-shadow: inset 0 2px 4px rgba(var(--scrim-rgb), .6);
+}
+.hs-mode label { position: relative; display: grid; }
+.hs-mode input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.hs-mode span {
+  display: grid;
+  min-width: var(--touch-target);
+  min-height: var(--touch-target);
+  place-items: center;
+  padding: 0 10px;
+  color: var(--person-muted);
+  font: 600 1.06rem/1 var(--font-home-signage);
+}
+.hs-mode label:hover span { color: var(--text-primary); }
+.hs-mode input:checked + span {
+  color: var(--person-paper);
+  background: var(--person-surface);
+  box-shadow: inset 0 -2px var(--teal), inset 0 0 0 1px var(--person-divider);
+}
+.hs-mode input:focus-visible + span {
+  position: relative;
+  z-index: 1;
+  outline: var(--focus-ring);
+  outline-offset: -1px;
+  pointer-events: none;
+}
+.person-results {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--person-divider);
+  background: var(--person-recess);
+}
+.person-results[hidden], .person-collection-tools[hidden] { display: none; }
+.person-results-header, .person-attribution {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: var(--text-small);
+  color: var(--person-muted);
+}
+.person-results-header p { margin: 0; }
+.person-results-header .person-source-notice { color: var(--text-gold-soft); margin-top: 4px; }
+.person-result-list {
+  container-type: inline-size;
+  max-height: min(54vh, 440px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: var(--person-brass) var(--person-recess);
+}
+.person-attribution {
+  border-top: 1px solid var(--person-divider);
+  font-size: var(--text-caption);
+}
+.person-candidate {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  align-items: start;
+  gap: 8px 12px;
+  padding: 12px;
+  border-top: 1px solid var(--person-divider);
+  background: var(--person-surface);
+}
+.person-candidate:nth-child(even) { background: var(--person-recess); }
+.person-candidate-copy {
+  display: grid;
+  gap: 3px;
+  font-size: var(--text-small);
+  color: var(--person-muted);
+}
+.person-candidate-copy p { margin: 0; }
+.person-candidate-copy .person-candidate-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 9px;
+}
+.person-candidate-name strong, .person-case-name {
+  color: var(--person-paper);
+  font: 600 1.4rem/1.05 var(--font-home-signage);
+}
+.person-known-label { color: var(--text-soft); }
+.person-years, .person-source, .person-case-refs {
+  color: var(--person-muted);
+  font: 400 var(--text-caption)/1.4 var(--font-home-data);
+}
+.person-candidate-copy .person-source {
+  justify-self: start;
+  margin-top: 3px;
+  padding: 1px 5px;
+  border: 1px solid var(--person-divider);
+  color: var(--person-signal);
+}
+.person-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  width: 100%;
+  aspect-ratio: 2 / 3;
+  overflow: hidden;
+  border-radius: var(--radius-control);
+  background: var(--person-recess);
+}
+.person-portrait-initial {
+  display: grid;
+  place-items: center;
+  align-self: stretch;
+  justify-self: stretch;
+  border: 1px solid var(--person-brass);
+  border-image: url("../img/home-category-plaque-v1.png") 110 fill / 5px stretch;
+  color: var(--person-paper);
+  font: 400 var(--person-initial-size, 1.65rem)/1 var(--font-home-plaque);
+}
+.person-portrait img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  visibility: hidden;
+}
+.person-portrait img.is-loaded { visibility: visible; }
+.person-portrait :is(img, .person-portrait-initial)[hidden] { display: none; }
+
+.person-role-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(100%, 320px);
+  gap: 6px;
+}
+#homeView .person-role-action {
+  display: grid;
+  align-content: center;
+  justify-items: start;
+  gap: 2px;
+  min-height: var(--touch-target);
+  min-width: 0;
+  padding: 5px 8px;
+  border-color: var(--person-divider);
+  background: var(--person-recess);
+  color: var(--text-soft);
+  font: 400 var(--text-caption)/1.2 var(--font-body);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+#homeView .person-role-action.is-existing {
+  border-color: var(--person-brass);
+  background: var(--person-surface);
+  color: var(--person-paper);
+}
+#homeView .person-role-action:hover:not(:disabled) { border-color: var(--teal); }
+.person-role { font: 600 var(--text-control)/1.05 var(--font-home-signage); }
+.person-role-count { margin-left: 2px; color: var(--person-muted); font: 400 var(--text-caption)/1 var(--font-home-data); }
+
+@container (min-width: 300px) {
+  .person-role-actions { grid-column: 2; }
+}
+@container (min-width: 630px) {
+  .person-candidate { grid-template-columns: 52px minmax(0, 1fr) auto; align-items: center; }
+  .person-role-actions { grid-column: auto; width: 258px; }
+}
+@media (max-width: 860px) {
+  .person-result-list { max-height: none; overflow: visible; }
+}
+
+/* Club */
+.collection-card.person-collection-card {
+  grid-template-columns: clamp(64px, 20%, 116px) minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+  min-height: 0;
+  padding: 14px;
+  border-color: var(--person-brass);
+  background: var(--person-surface);
+  box-shadow: inset 0 1px rgba(255, 224, 162, .09);
+}
+.collection-card.person-collection-card.is-followed { border-color: rgba(var(--teal-rgb), 0.58); }
+.person-collection-card .person-portrait { --person-initial-size: 2.6rem; }
+.person-collection-card .collection-card-copy { min-width: 0; grid-template-rows: auto; gap: 7px; padding: 0; }
+.person-collection-card .collection-card-heading > span { color: var(--text-gold-soft); }
+.person-collection-card .collection-card-heading h4 {
+  margin-top: 2px;
+  color: var(--person-paper);
+  font: 600 1.55rem/1.05 var(--font-home-signage);
+  text-transform: none;
+}
+.person-collection-card .collection-card-meta { flex-wrap: wrap; }
+.person-collection-card .collection-card-meta > span:not(.collection-followed-mark) { color: var(--person-muted); }
+.person-collection-card .collection-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+:is(.person-collection-card .collection-card-actions, .person-collection-tools, .people-review) button {
+  width: auto;
+  min-height: var(--touch-target);
+  max-width: 100%;
+  border-color: var(--person-divider);
+  background: var(--person-recess);
+  color: var(--person-muted);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+}
+:is(.person-collection-card .collection-card-actions, .person-collection-tools, .people-review-header) .person-primary {
+  border-color: var(--person-brass);
+  color: var(--person-paper);
+}
+:is(.person-collection-card .collection-card-actions, .person-collection-tools, .people-review) button:hover:not(:disabled) {
+  background: var(--person-surface);
+  border-color: var(--teal);
+}
+
+.collection-detail-heading.is-person { border-bottom-color: var(--person-brass); }
+.collection-detail-heading.is-person h3 {
+  color: var(--person-paper);
+  font: 600 2rem/1.05 var(--font-home-signage);
+  overflow-wrap: anywhere;
+  text-transform: none;
+}
+.person-collection-tools {
+  display: grid;
+  gap: 0;
+  border: 1px solid var(--person-divider);
+  background: var(--person-surface);
+}
+.person-tools-row,
+.person-tools-actions,
+.person-case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.person-tools-row { padding: 8px 12px; }
+.person-tools-owner {
+  justify-content: space-between;
+  border-top: 1px solid var(--person-divider);
+  background: var(--person-recess);
+}
+.person-tools-actions > button { min-width: 0; }
+.person-feeds-setting {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: var(--touch-target);
+  max-width: 100%;
+  color: var(--person-paper);
+  font-size: var(--text-small);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+.person-feeds-setting input {
+  appearance: none;
+  flex: 0 0 36px;
+  width: 36px;
+  height: 20px;
+  min-height: 0;
+  margin: 0;
+  padding: 2px;
+  border-color: var(--person-brass);
+  border-radius: 999px;
+  background: var(--person-recess);
+  cursor: inherit;
+}
+.person-feeds-setting input::before {
+  content: "";
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--person-muted);
+}
+.person-feeds-setting input:checked {
+  border-color: var(--teal);
+  background: var(--person-recess);
+}
+.person-feeds-setting input:checked::before { margin-left: auto; background: var(--teal); }
+.person-collection-tools button.person-retire,
+.person-case-actions button.person-merge { border-color: var(--danger-border); color: var(--text-danger-soft); }
+.person-missing-count, .club-card-signals .person-missing-mark { color: var(--text-gold-soft); }
+.person-missing-count, .club-card-signals .person-missing-mark {
+  padding: 3px 6px;
+  border: 1px solid rgba(var(--gold-rgb), .48);
+}
+.person-missing-count {
+  margin: 0;
+  font-size: var(--text-small);
+}
+.collection-item-card:has(.person-missing-mark) .club-card-signals { flex-wrap: wrap; }
+.club-card-signals .person-missing-mark { white-space: normal; }
+
+/* Administración */
+.people-review {
+  display: grid;
+  gap: 10px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px solid var(--person-brass);
+  overflow-wrap: anywhere;
+}
+.people-review-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  justify-content: space-between;
+  align-items: center;
+}
+.people-review-header h4 { margin: 0; color: var(--person-paper); font: 600 1.55rem/1.1 var(--font-home-signage); }
+.people-review-results { display: grid; gap: 10px; }
+.people-review-results[hidden] { display: none; }
+.people-review-results > p { margin: 0; color: var(--text-secondary); }
+.person-case {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--person-divider);
+  background: var(--person-surface);
+}
+.person-case h5 {
+  margin: 0;
+  color: var(--text-gold-soft);
+  font: 600 1.18rem/1.15 var(--font-home-signage);
+}
+.person-case p { margin: 0; }
+.person-case-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  border-block: 1px solid var(--person-divider);
+  background: var(--person-recess);
+}
+.person-case-record { display: grid; align-content: start; gap: 4px; padding: 10px; font-size: var(--text-small); }
+.person-case-record + .person-case-record { border-left: 1px solid var(--person-divider); }
+.person-case-name { font-size: 1.25rem; }
+.person-case-record > p, .person-case-evidence { color: var(--person-muted); }
+.person-case-refs { display: grid; gap: 2px; margin: 0; }
+.person-case-refs > div { display: flex; flex-wrap: wrap; gap: 0 6px; }
+.person-case-refs dd { margin: 0; color: var(--person-signal); }
+.person-case-evidence { font-size: var(--text-small); }
+.person-case-evidence code { color: var(--person-signal); font-family: var(--font-home-data); }
+
+@media (prefers-reduced-motion: reduce) {
+  :is(.person-collection-card, .person-collection-tools, .people-review) button { transition: none; }
+}
+@media (forced-colors: active) {
+  .hs-mode input:checked + span { outline: 2px solid Highlight; outline-offset: -3px; }
+  .hs-mode input:checked:focus-visible + span { outline-offset: 1px; }
+  .person-portrait-initial { border-image: none; }
+  .person-feeds-setting input::before { background: CanvasText; }
+  .person-feeds-setting input:checked::before { background: Highlight; }
+}

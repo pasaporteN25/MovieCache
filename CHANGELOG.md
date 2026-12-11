@@ -17,6 +17,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Agregado
 
+- Búsqueda y elección explícita de personas, filmografías en Club y revisión de casos por el administrador [IP5].
+
 - Personas como identidad de la instancia, sólo del lado del servidor [IP3]: una persona
   se nombra únicamente por un id declarado, el de Wikidata (`wikidata:Q…`) o, si la
   instancia tiene token de TMDb y Wikidata no la conoce, el de TMDb (`tmdb-person:N`).
