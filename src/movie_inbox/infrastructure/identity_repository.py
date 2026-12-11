@@ -30,7 +30,7 @@ from movie_inbox.domain.identity import (
 )
 from movie_inbox.domain.privacy import ItemPrivacyOverride, PrivacyPreferences
 
-INSTANCE_SCHEMA_VERSION = 26
+INSTANCE_SCHEMA_VERSION = 27
 INSTANCE_SCHEMA_V1 = """
 CREATE TABLE instance_migrations (
     version INTEGER PRIMARY KEY,
@@ -569,6 +569,73 @@ CREATE INDEX ix_device_web_handoffs_device ON device_web_handoffs(device_session
 CREATE INDEX ix_device_web_handoffs_expiry ON device_web_handoffs(expires_at);
 """
 
+# [IP3]: people as instance-wide identities, so a director's or an actor's
+# filmography can be a Club collection. The id rule -- `wikidata:Q…` whenever
+# there is a QID, otherwise `tmdb-person:N` -- is a CHECK, not a convention, and
+# each declared id is UNIQUE: two rows for one QID or one TMDb id cannot exist,
+# so two collections for one person only ever arise from two *different* ids
+# that later turn out to name the same person, and those wait for the owner in
+# `person_identity_cases`. Nothing here holds a name as identity.
+#
+# `curated_collections` gains the same kind of discriminator column [P2] added
+# for libraries (the source_kind CHECK cannot change without recreating the
+# table). ON UPDATE CASCADE is what lets a TMDb-only person adopt a QID later
+# without the collection losing its person: the collection id never changes.
+INSTANCE_SCHEMA_V27 = """
+CREATE TABLE people (
+    id TEXT PRIMARY KEY,
+    wikidata_id TEXT UNIQUE,
+    tmdb_person_id TEXT UNIQUE,
+    name TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    birth_year TEXT NOT NULL DEFAULT '',
+    death_year TEXT NOT NULL DEFAULT '',
+    image_url TEXT NOT NULL DEFAULT '',
+    refreshed_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    CHECK (wikidata_id IS NOT NULL OR tmdb_person_id IS NOT NULL),
+    CHECK (
+        id = CASE
+            WHEN wikidata_id IS NOT NULL THEN 'wikidata:' || wikidata_id
+            ELSE 'tmdb-person:' || tmdb_person_id
+        END
+    )
+);
+
+CREATE TABLE person_aliases (
+    alias TEXT PRIMARY KEY,
+    person_id TEXT NOT NULL REFERENCES people(id) ON DELETE CASCADE ON UPDATE CASCADE,
+    reason TEXT NOT NULL
+        CHECK (reason IN ('tmdb_adopted_wikidata', 'wikidata_redirect', 'owner_merge')),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX ix_person_aliases_person ON person_aliases(person_id);
+
+CREATE TABLE person_identity_cases (
+    id TEXT PRIMARY KEY,
+    case_key TEXT NOT NULL UNIQUE,
+    kind TEXT NOT NULL CHECK (kind IN ('wikidata_redirect', 'shared_tmdb_id')),
+    person_id TEXT NOT NULL,
+    other_person_id TEXT NOT NULL,
+    evidence TEXT NOT NULL DEFAULT '',
+    state TEXT NOT NULL DEFAULT 'open' CHECK (state IN ('open', 'merged', 'kept_separate')),
+    created_at TEXT NOT NULL,
+    resolved_at TEXT NOT NULL DEFAULT ''
+);
+CREATE INDEX ix_person_identity_cases_state ON person_identity_cases(state, created_at);
+
+ALTER TABLE curated_collections ADD COLUMN derived_person_id
+    TEXT REFERENCES people(id) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE curated_collections ADD COLUMN derived_person_role
+    TEXT CHECK (derived_person_role IN ('director', 'cast'));
+CREATE UNIQUE INDEX ux_curated_collections_person_role
+ON curated_collections(derived_person_id, derived_person_role);
+
+ALTER TABLE curated_collection_items ADD COLUMN upstream_missing_since
+    TEXT NOT NULL DEFAULT '';
+"""
+
 INSTANCE_MIGRATIONS = {
     2: ("privacy preferences and reversible member archives", INSTANCE_SCHEMA_V2),
     3: ("curated collections and local follows", INSTANCE_SCHEMA_V3),
@@ -595,6 +662,7 @@ INSTANCE_MIGRATIONS = {
     24: ("a durable id per catalogue source", INSTANCE_SCHEMA_V24),
     25: ("wikipedia articles without a wikidata id", INSTANCE_SCHEMA_V25),
     26: ("web sessions handed off from a device die with it", INSTANCE_SCHEMA_V26),
+    27: ("people and their filmographies as club collections", INSTANCE_SCHEMA_V27),
 }
 
 

@@ -257,6 +257,11 @@ class TmdbAdapter:
         year = str(raw.get(date_field) or "")[:4]
         return year if year.isdigit() else ""
 
+    def get(self, path: str, parameters: Mapping[str, object]) -> dict[str, Any]:
+        """One authenticated GET, for clients built on this adapter's credential."""
+
+        return self._request(path, parameters)
+
     def _request(self, path: str, parameters: Mapping[str, object]) -> dict[str, Any]:
         url = f"{TMDB_API_BASE_URL}{path}?{urlencode(parameters)}"
         return fetch_json(

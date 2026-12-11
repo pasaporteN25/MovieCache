@@ -120,6 +120,17 @@ class DeviceApiContractTests(unittest.TestCase):
         self.assertEqual(sorted(item["required"]), ["id", "title"])
         # [A2.6]: a collection work carries identity and nothing personal --
         # following a collection does not copy anything into your catalogue.
+        # [IP6]: a person's filmography says whose it is, never who added it
+        # or who follows it. Additive, so it stays inside v1.
+        summary = document["components"]["schemas"]["CollectionSummary"]["properties"]
+        self.assertEqual(summary["kind"]["enum"], ["curated", "library", "person"])
+        person = document["components"]["schemas"]["CollectionPerson"]
+        self.assertEqual(
+            sorted(person["required"]), ["name", "role", "tmdb_person_id", "wikidata_id"]
+        )
+        for field in ("owner", "created_by", "followers", "follower_count"):
+            self.assertNotIn(field, summary)
+            self.assertNotIn(field, person["properties"])
         work = document["components"]["schemas"]["CollectionWork"]
         for field in ("personal", "status", "rating", "review", "path", "local_files"):
             self.assertNotIn(field, work["properties"])

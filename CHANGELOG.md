@@ -8,15 +8,49 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v26 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
-  cambian de formato.
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v27 apenas se
+  abre, y la 0.10.0 se niega a abrirlo después. La v27 agrega las personas (directores y
+  reparto) [IP3]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
 
 ### Agregado
 
+- Personas como identidad de la instancia, sólo del lado del servidor [IP3]: una persona
+  se nombra únicamente por un id declarado, el de Wikidata (`wikidata:Q…`) o, si la
+  instancia tiene token de TMDb y Wikidata no la conoce, el de TMDb (`tmdb-person:N`).
+  Nunca se une ni se vincula a nadie por nombre, descripción o fecha. `GET
+  /api/people/search?q=…&role=director|cast` devuelve todos los homónimos con
+  descripción, años, imagen y algunas obras conocidas, y no elige ninguno. Si Wikidata
+  después declara el id de TMDb de una persona que sólo tenía TMDb, adopta el de
+  Wikidata y guarda el anterior como alias. Si quedan dos personas que resultan ser la
+  misma (o Wikidata redirige un id a otro que ya existe), no se fusionan solas: quedan
+  como caso para el owner en `GET /api/people/cases`.
+- La filmografía de una persona es una colección de Club [IP4]: cualquier miembro activo
+  la crea con `POST /api/people/collections` (`person_ref` del candidato elegido y
+  `role`: `director` o `cast`), y la misma persona con el mismo rol siempre da la misma
+  colección. Es de la instancia: no muestra quién la agregó ni quién la sigue
+  (`owner: null`), y sus obras no llevan `en_catalogo` ni disponibilidad. Las obras
+  salen de Wikidata y, si la persona tiene id de TMDb y la instancia token, también de
+  TMDb; se juntan sólo cuando Wikidata declara el id de TMDb de la obra. Si la tenés,
+  te falta o hay que revisarla lo decide la identidad de la obra, como en cualquier
+  colección: que una obra tuya tenga la misma dirección no la vuelve parte de la lista.
+  «Actualizar filmografía» (`POST /api/people/collections/{id}/refresh`, una vez cada
+  15 minutos por persona) nunca cambia el id de una obra ni saca las que la fuente dejó
+  de listar: las marca y el owner decide si quitarlas. El owner también puede unir dos
+  personas que resultaron ser la misma; los seguidores pasan a la que queda.
+- Bajas, API de dispositivos y Charadas para las colecciones de personas [IP6]. Dejar de
+  seguir una colección sigue borrando sólo tu seguimiento: no toca tu catálogo, las
+  obras que copiaste de ahí (que conservan de dónde vinieron), su `en_catalogo` ni tu
+  estado personal, y ahora la respuesta dice cuántas copias se quedan (`kept_copies`).
+  El owner puede retirar una colección de persona (`DELETE
+  /api/people/collections/{id}`): se borra si nadie la sigue y, si alguien la sigue, se
+  despublica; pedir de nuevo esa persona la vuelve a publicar con sus seguidores.
+  `/api/v1/collections` agrega `kind` (`curated`, `library` o `person`) y, para
+  personas, `person` (nombre, rol e ids), sin decir quién la agregó ni quién la sigue;
+  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas. El backup
+  de la instancia incluye las personas, sus alias y sus casos.
 - El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
   pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
   como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`
