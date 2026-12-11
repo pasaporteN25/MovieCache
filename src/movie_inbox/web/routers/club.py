@@ -9,7 +9,14 @@ from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from movie_inbox.application.collection_repository import CollectionRepositoryError
-from movie_inbox.application.collection_service import CollectionItemNotFound, CollectionNotFound
+from movie_inbox.application.collection_service import (
+    CollectionItemNotFound,
+    CollectionNotFound,
+    CollectionNotPublishable,
+    DevicesAndCharadesForbidden,
+    DevicesAndCharadesNotToggleable,
+    OriginAcknowledgementRequired,
+)
 from movie_inbox.application.identity_repository import IdentityRepositoryError
 from movie_inbox.application.library_repository import LibraryRepositoryError
 from movie_inbox.application.privacy_service import SharedCatalogUnavailable
@@ -101,16 +108,94 @@ def follow_collection(
     collection_service = request.app.state.collection_service
     if not isinstance(body.get("following"), bool):
         return error_response("following_must_be_boolean", 400)
+    following = bool(body["following"])
+    try:
+        rows = None
+        if not following:
+            # Read only, to count the copies that stay: unfollowing writes
+            # nothing to the catalogue [IP6].
+            catalog = SessionCatalog.from_identity(request.app.state.viewer_config, identity)
+            rows = load_items(catalog.config.patterns)
+        return JSONResponse(
+            collection_service.set_following(identity.user.id, collection_id, following, rows)
+        )
+    except CollectionNotFound:
+        return error_response("collection_not_found", 404)
+    except CatalogRepositoryError as error:
+        return repository_error_response(error)
+    except CollectionRepositoryError:
+        return error_response("collection_store_unavailable", 503)
+
+
+@router.post("/api/collections/{collection_id}/visibility")
+def set_collection_visibility(
+    collection_id: str,
+    request: Request,
+    body: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[IP8] The owner publishes a FilmAffinity topic collection, or withdraws it.
+
+    Publishing answers 409 `origin_acknowledgement_required` with the notice
+    to show until the request says `acknowledge_origin: true`.
+    """
+
+    identity = require_ready_identity(request)
+    collection_service = request.app.state.collection_service
+    visibility = body.get("visibility")
+    if visibility not in {"private", "published"}:
+        return error_response("visibility_must_be_private_or_published", 400)
     try:
         return JSONResponse(
-            collection_service.set_following(
+            collection_service.set_visibility(
                 identity.user.id,
                 collection_id,
-                bool(body["following"]),
+                str(visibility),
+                is_owner=identity.user.is_owner,
+                acknowledge_origin=body.get("acknowledge_origin") is True,
             )
         )
     except CollectionNotFound:
         return error_response("collection_not_found", 404)
+    except CollectionNotPublishable:
+        return error_response("collection_not_publishable", 403)
+    except OriginAcknowledgementRequired as error:
+        return JSONResponse(
+            {"ok": False, "reason": "origin_acknowledgement_required", "notice": error.notice},
+            status_code=409,
+        )
+    except CollectionRepositoryError:
+        return error_response("collection_store_unavailable", 503)
+
+
+@router.post("/api/collections/{collection_id}/devices-and-charades")
+def set_collection_devices_and_charades(
+    collection_id: str,
+    request: Request,
+    body: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[IP6/IP8] The owner lets a person or topic collection into Charades and
+    the device API (`{"enabled": true}`), or takes it out again.
+
+    A member gets 403; any other kind of collection, 400 `not_toggleable`.
+    """
+
+    identity = require_ready_identity(request)
+    collection_service = request.app.state.collection_service
+    enabled = body.get("enabled")
+    if not isinstance(enabled, bool):
+        return error_response("enabled_must_be_boolean", 400)
+    try:
+        return JSONResponse(
+            collection_service.set_devices_and_charades(
+                identity.user.id, collection_id, enabled, is_owner=identity.user.is_owner
+            )
+        )
+    except CollectionNotFound:
+        return error_response("collection_not_found", 404)
+    except DevicesAndCharadesForbidden:
+        return error_response("owner_required", 403)
+    except DevicesAndCharadesNotToggleable:
+        return error_response("not_toggleable", 400)
     except CollectionRepositoryError:
         return error_response("collection_store_unavailable", 503)
 

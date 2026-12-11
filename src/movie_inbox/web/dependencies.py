@@ -383,5 +383,6 @@ def blocked_until_password_change(path: str) -> bool:
         "/password-change",
         "/auth/change-password",
         "/auth/logout",
+        "/auth/device-handoff",
         "/api/session",
     }

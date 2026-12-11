@@ -96,3 +96,73 @@ def topic_row_identity(row: Mapping[str, Any]) -> dict[str, str]:
         field_name: str(row.get(field_name) or "").strip()
         for field_name in TOPIC_ROW_IDENTITY_FIELDS
     }
+
+
+# [IP8] Importing a topic as a private collection (owner's decision of 2026-12-10).
+TOPIC_IMPORT_DEFAULT_ROWS = 90
+TOPIC_IMPORT_MAX_ROWS = 150
+# No more than one request to FilmAffinity every 2 seconds (analysis §3).
+TOPIC_REQUEST_INTERVAL_SECONDS = 2.0
+TOPIC_ITEM_ID_PREFIX = "filmaffinity:film"
+TOPIC_COLLECTION_SOURCE_LABEL = "FilmAffinity"
+
+# The fields of a topic row that an imported item keeps. Posters, average
+# ratings, synopses, cast, directors and the topic's own tags never do.
+TOPIC_ITEM_FIELDS = ("id", "title", "year", "kind", "filmaffinity_url")
+
+_SERIES_TYPES = ("serie", "miniserie")
+
+
+def topic_import_limit(value: Any) -> int:
+    """How many films one import reads: 90 unless asked, never more than 150."""
+
+    if value is None or value == "":
+        return TOPIC_IMPORT_DEFAULT_ROWS
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError("The topic import limit must be a whole number")
+    if not 1 <= value <= TOPIC_IMPORT_MAX_ROWS:
+        raise ValueError(f"The topic import limit must be between 1 and {TOPIC_IMPORT_MAX_ROWS}")
+    return int(value)
+
+
+def topic_import_item(row: Mapping[str, Any]) -> dict[str, str] | None:
+    """The collection item a topic row becomes, or None when it cannot be one.
+
+    Only the facts in TOPIC_ITEM_FIELDS. The id is the FilmAffinity film id, so
+    the same film in two imports is the same item. The kind comes from the
+    row's type for presentation; it never decides identity (catalog_membership
+    does not read it).
+    """
+
+    film_id = str(row.get("film_id") or "").strip()
+    title = str(row.get("title") or "").strip()
+    url = str(row.get("filmaffinity_url") or "").strip()
+    if not film_id.isdigit() or not title or not url:
+        return None
+    types = [str(kind).casefold() for kind in row.get("types") or []]
+    series = any(kind.startswith(_SERIES_TYPES) for kind in types)
+    return {
+        "id": f"{TOPIC_ITEM_ID_PREFIX}{film_id}",
+        "title": title,
+        "year": str(row.get("year") or "").strip(),
+        "kind": "serie" if series else "pelicula",
+        "filmaffinity_url": url,
+    }
+
+
+def topic_origin_notice(
+    name: str, url: str, imported_on: str, *, partial_rows: int | None = None
+) -> str:
+    """What every collection imported from a topic says about where it came from."""
+
+    label = f"«{name}»" if name else "sin nombre"
+    parts = [
+        f"Selección del tema {label} de FilmAffinity ({url}), importada el {imported_on}.",
+        "Lista incompleta: FilmAffinity excluye de los temas los documentales "
+        "y las fichas sin nota media.",
+    ]
+    if partial_rows is not None:
+        parts.append(
+            f"Importación parcial: FilmAffinity cortó la lectura después de {partial_rows} fichas."
+        )
+    return " ".join(parts)

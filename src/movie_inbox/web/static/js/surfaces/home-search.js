@@ -120,11 +120,19 @@ export function isTextEntryTarget(target) {
   return !["checkbox", "radio", "button", "submit", "reset", "range", "color", "file", "image"].includes(type);
 }
 
+const TOPIC_IMPORT_ERRORS = {
+  owner_required_for_topic_import: "Sólo el owner puede importar temas.",
+  import_draft_limit_reached: "Llegaste a 20 borradores. Eliminá uno en la Bandeja antes de importar.",
+  topic_has_no_films: "El tema no tiene fichas para importar."
+};
+
 let mountCounter = 0;
 
 export function mountHomeSearch(container, options = {}) {
   const {
     onPreview = () => {}, onExpand = () => {}, onOpenItem = () => {}, onAdded = () => {},
+    // IP8: sólo el owner importa un tema; la función se consulta en cada render.
+    canImportTopic = () => false, onTopicImported = () => {},
     suggestions = [], username = "",
     fetcher = apiFetch,
     recents = createRecentSearches(username),
@@ -195,6 +203,7 @@ export function mountHomeSearch(container, options = {}) {
           for (const entry of topic.data.topics || []) topicRows.push({ kind: "topic-index", entry });
         } else if (topic.data?.topic) {
           topicRows.push({ kind: "topic-link", entry: topic.data.topic });
+          if (canImportTopic()) topicRows.push({ kind: "topic-import" });
           for (const entry of topic.rows) {
             topicRows.push({ kind: "topic-row", entry });
             if (topic.expanded === entry.position) {
@@ -237,6 +246,11 @@ export function mountHomeSearch(container, options = {}) {
     if (row.kind === "topic-candidate") return `<div ${base}><span class="hs-text">↳ ${escapeHtml(row.entry.title)}${row.entry.year ? ` (${escapeHtml(row.entry.year)})` : ""}</span><span class="hs-state hs-state-present">Abrir</span></div>`;
     if (row.kind === "topic-no-candidates") return `<div ${base}><span class="hs-text">No hay candidatos para mostrar.</span></div>`;
     if (row.kind === "topic-more") return `<div ${base}><span class="hs-text">Ver más</span></div>`;
+    if (row.kind === "topic-import") {
+      const busy = topic?.importing;
+      const state = busy ? "Importando..." : topic?.importError ? "Reintentar" : "Importar";
+      return `<div ${base} aria-busy="${busy ? "true" : "false"}"><span class="hs-text"><strong>Importar como colección</strong><span class="hs-source">Hasta 90 fichas · queda privada y se revisa en la Bandeja</span></span><span class="hs-state ${topic?.importError ? "hs-state-error" : "hs-state-missing"}">${state}</span></div>`;
+    }
     if (row.kind === "recent") {
       return `<div ${base}><span class="hs-text">${escapeHtml(row.text)}</span>
         <button type="button" class="hs-remove" tabindex="-1" data-remove="${escapeHtml(row.text)}" aria-label="Quitar ${escapeHtml(row.text)} de recientes">×</button></div>`;
@@ -277,6 +291,7 @@ export function mountHomeSearch(container, options = {}) {
     });
     if (topic?.data?.limit_reached) parts.push(`<p class="hs-topic-notice">La vista previa llegó al límite de 90 fichas.</p>`);
     if (topic?.loading) parts.push(`<p class="hs-topic-notice">Cargando tema de FilmAffinity...</p>`);
+    if (topic?.importError) parts.push(`<p class="hs-warning">${escapeHtml(topic.importError)}</p>`);
     if (topic?.error) parts.push(`<p class="hs-warning">${escapeHtml(topic.error)}${topic.retryUntil ? ` (${Math.max(0, Math.ceil((topic.retryUntil - Date.now()) / 1000))} s)` : ""}</p>`);
     if (q && model.warning && !topic) parts.push(`<p class="hs-warning">${escapeHtml(model.warning)}</p>`);
     if (q && !topic && model.localState === "ready" && !model.local.length && model.externalState !== "loading" && !model.external.length) {
@@ -291,7 +306,7 @@ export function mountHomeSearch(container, options = {}) {
     if (active >= 0 && rows[active]) input.setAttribute("aria-activedescendant", rows[active].id);
     else input.removeAttribute("aria-activedescendant");
     if (topic) {
-      status.textContent = topic.loading ? "Cargando tema de FilmAffinity" : topic.error || (topic.data ? "Vista previa de FilmAffinity disponible" : "");
+      status.textContent = topic.importing ? "Importando tema de FilmAffinity" : topic.importError || (topic.loading ? "Cargando tema de FilmAffinity" : topic.error || (topic.data ? "Vista previa de FilmAffinity disponible" : ""));
     } else if (q) {
       const bits = [];
       if (model.localState === "ready") bits.push(`${model.local.length} en tu colección`);
@@ -373,6 +388,7 @@ export function mountHomeSearch(container, options = {}) {
     if (row.kind === "topic-index") { loadTopic(row.entry.url, 1, seq); return; }
     if (row.kind === "topic-link") { openFilmAffinity(row.entry.url); return; }
     if (row.kind === "topic-more") { if (!topic.loading) loadTopic(topic.url, topic.data.next_page, seq); return; }
+    if (row.kind === "topic-import") { if (!topic.importing) importTopic(topic); return; }
     if (row.kind === "topic-candidate") { if (row.entry.id) { close(false); onOpenItem(row.entry.id, row.entry); } return; }
     if (row.kind === "topic-row") {
       const m = row.entry.membership || {};
@@ -408,6 +424,33 @@ export function mountHomeSearch(container, options = {}) {
       const parsed = new URL(url);
       if (parsed.protocol === "https:" && (parsed.hostname === "filmaffinity.com" || parsed.hostname.endsWith(".filmaffinity.com"))) window.open(parsed.href, "_blank", "noopener,noreferrer");
     } catch { /* Una URL inválida no se abre. */ }
+  }
+
+  // IP8: el servidor lee hasta 90 fichas y arma un borrador de importación; la
+  // revisión, la colección privada y la copia de faltantes siguen en la Bandeja.
+  async function importTopic(current) {
+    current.importing = true; current.importError = ""; render();
+    try {
+      const response = await fetcher("/api/imports/filmaffinity-topic", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: current.url })
+      });
+      const payload = await response.json();
+      if (topic !== current) return;
+      if (!response.ok || !payload.id) {
+        current.importError = payload.message || TOPIC_IMPORT_ERRORS[payload.reason] || "No pudimos importar el tema.";
+      } else {
+        current.importing = false;
+        close(false);
+        onTopicImported(payload);
+        return;
+      }
+    } catch (_error) {
+      if (topic !== current) return;
+      current.importError = "No pudimos importar el tema.";
+    }
+    current.importing = false; render();
   }
 
   async function loadTopic(url, page, id) {

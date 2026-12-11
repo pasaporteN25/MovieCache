@@ -132,6 +132,19 @@ el catalogo propio sigue siendo la autoridad y permanece bajo control del usuari
   documentales y fichas sin nota media) y se avisa. Si FilmAffinity limita (429), pide una
   verificacion anti-bot o cambia el formato de la pagina, se dice eso; nunca se muestra
   como un tema vacio.
+- Solo el owner puede importar un tema de FilmAffinity como coleccion [IP8]: hasta 90
+  fichas por defecto, 150 como maximo, a un borrador de importacion que se revisa en la
+  Bandeja como cualquier otro. Cada obra guarda solo titulo, ano, tipo y enlace a su
+  ficha (nada de posters, notas medias ni sinopsis); una ficha sin ano queda en
+  `Revisar`. La coleccion nace privada, ordenada por ano, y su descripcion declara que
+  es una seleccion de FilmAffinity, incompleta. Reimportar crea otra coleccion y avisa;
+  nunca fusiona. Si FilmAffinity corta la lectura a mitad, el borrador queda marcado
+  como parcial. Publicarla en el Club exige que el owner lo haga a proposito y acepte el
+  aviso de origen; la version publicada muestra solo lo que ya muestra una coleccion
+  (sin rutas, archivos, notas ni disponibilidad).
+- Las colecciones de personas y de temas de FilmAffinity no alimentan Charadas ni la API
+  del telefono por defecto, aunque se sigan [IP6/IP8]. El owner puede incluir cada una
+  por separado, y volver a sacarla: apagada, el telefono deja de verla.
 - La cartelera conserva para cada usuario su seleccion destacada de hoy y ayer. Cambiar
   de jornada reemplaza la misma marquesina; no duplica obras ni altera el catalogo.
   Las efemerides se presentan al final de la programacion editorial por su menor densidad.

@@ -18,6 +18,7 @@ from movie_inbox.domain.collections import (
     CuratedCollection,
     normalize_collection_item,
 )
+from movie_inbox.domain.people import Person
 
 
 class SqliteCollectionRepository:
@@ -176,6 +177,55 @@ class SqliteCollectionRepository:
                     f"Cannot update collection follow in: {self.path}"
                 ) from error
 
+    def set_owned_visibility(self, owner_user_id: str, collection_id: str, visibility: str) -> bool:
+        """[IP8] Publish or withdraw one of the owner's own, non-built-in collections.
+
+        Library-derived collections ([P2]) keep their own switch and are never
+        touched here.
+        """
+
+        if visibility not in {"private", "published"}:
+            raise ValueError(f"Invalid collection visibility: {visibility}")
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    cursor = connection.execute(
+                        """UPDATE curated_collections SET visibility = ?, updated_at = ?
+                        WHERE id = ? AND owner_user_id = ? AND built_in = 0
+                            AND derived_library_id IS NULL""",
+                        (visibility, _utc_now(), collection_id, owner_user_id),
+                    )
+                    connection.commit()
+                    return cursor.rowcount > 0
+            except sqlite3.Error as error:
+                raise CollectionRepositoryError(
+                    f"Cannot change collection visibility in: {self.path}"
+                ) from error
+
+    def set_devices_and_charades(self, collection_id: str, enabled: bool) -> bool:
+        """[IP6/IP8] Let a person or topic collection into Charades and the device API.
+
+        The service decides who may and for which kinds; this only stores it.
+        `updated_at` is left alone: the collection's content did not change.
+        """
+
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    cursor = connection.execute(
+                        """UPDATE curated_collections SET feeds_devices_and_charades = ?
+                        WHERE id = ? AND feeds_devices_and_charades != ?""",
+                        (int(enabled), collection_id, int(enabled)),
+                    )
+                    connection.commit()
+                    return cursor.rowcount > 0
+            except sqlite3.Error as error:
+                raise CollectionRepositoryError(
+                    f"Cannot change collection devices and charades in: {self.path}"
+                ) from error
+
     def get_by_derived_library_id(self, library_id: str) -> CuratedCollection | None:
         with self._thread_lock:
             try:
@@ -239,17 +289,7 @@ class SqliteCollectionRepository:
                         (collection_id,),
                     )
                     for entry in items:
-                        connection.execute(
-                            """INSERT INTO curated_collection_items(
-                                collection_id, item_id, position, payload_json
-                            ) VALUES (?, ?, ?, ?)""",
-                            (
-                                collection_id,
-                                entry.id,
-                                entry.position,
-                                _json_dump(normalize_collection_item(entry.item)),
-                            ),
-                        )
+                        insert_collection_item(connection, collection_id, entry)
                     row = connection.execute(
                         """SELECT c.*, u.username AS owner_username, 0 AS followed
                         FROM curated_collections c
@@ -312,82 +352,139 @@ class SqliteCollectionRepository:
 
     @staticmethod
     def _insert_collection(connection: sqlite3.Connection, collection: CuratedCollection) -> None:
-        # "" (the CuratedCollection.derived_library_id default) is a real value
-        # a nullable FK column checks against media_libraries.id, not the same
-        # as NULL -- verified directly: SQLite rejects '' with an IntegrityError
-        # while NULL correctly skips FK enforcement. Every existing caller
-        # (builtin seed, imports) uses the "" default, so this conversion is
-        # required for them to keep working once the column exists.
-        connection.execute(
-            """INSERT INTO curated_collections(
-                id, slug, title, description, owner_user_id, visibility,
-                source_kind, source_url, source_label, built_in, version,
-                created_at, updated_at, derived_library_id
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                collection.id,
-                collection.slug,
-                collection.title,
-                collection.description,
-                collection.owner_user_id,
-                collection.visibility,
-                collection.source_kind,
-                collection.source_url,
-                collection.source_label,
-                int(collection.built_in),
-                collection.version,
-                collection.created_at,
-                collection.updated_at,
-                collection.derived_library_id or None,
-            ),
-        )
-        for entry in collection.items:
-            connection.execute(
-                """INSERT INTO curated_collection_items(
-                    collection_id, item_id, position, payload_json
-                ) VALUES (?, ?, ?, ?)""",
-                (
-                    collection.id,
-                    entry.id,
-                    entry.position,
-                    _json_dump(normalize_collection_item(entry.item)),
-                ),
-            )
+        insert_collection(connection, collection)
 
     @staticmethod
     def _collection(connection: sqlite3.Connection, row: sqlite3.Row) -> CuratedCollection:
-        item_rows = connection.execute(
-            """SELECT item_id, position, payload_json FROM curated_collection_items
-            WHERE collection_id = ? ORDER BY position, item_id""",
-            (row["id"],),
-        ).fetchall()
-        items = tuple(
-            CollectionItem(
-                id=str(item["item_id"]),
-                position=int(item["position"]),
-                item=normalize_collection_item(_json_object(item["payload_json"])),
-            )
-            for item in item_rows
+        return collection_from_row(connection, row)
+
+
+def insert_collection(connection: sqlite3.Connection, collection: CuratedCollection) -> None:
+    # "" (the CuratedCollection.derived_library_id default) is a real value
+    # a nullable FK column checks against media_libraries.id, not the same
+    # as NULL -- verified directly: SQLite rejects '' with an IntegrityError
+    # while NULL correctly skips FK enforcement. Every existing caller
+    # (builtin seed, imports) uses the "" default, so this conversion is
+    # required for them to keep working once the column exists. The same
+    # holds for owner_user_id, empty for an instance-owned [IP3] person
+    # collection, and for the person columns.
+    connection.execute(
+        """INSERT INTO curated_collections(
+            id, slug, title, description, owner_user_id, visibility,
+            source_kind, source_url, source_label, built_in, version,
+            created_at, updated_at, derived_library_id,
+            derived_person_id, derived_person_role
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        (
+            collection.id,
+            collection.slug,
+            collection.title,
+            collection.description,
+            collection.owner_user_id or None,
+            collection.visibility,
+            collection.source_kind,
+            collection.source_url,
+            collection.source_label,
+            int(collection.built_in),
+            collection.version,
+            collection.created_at,
+            collection.updated_at,
+            collection.derived_library_id or None,
+            collection.derived_person_id or None,
+            collection.derived_person_role or None,
+        ),
+    )
+    for entry in collection.items:
+        insert_collection_item(connection, collection.id, entry)
+
+
+def insert_collection_item(
+    connection: sqlite3.Connection, collection_id: str, entry: CollectionItem
+) -> None:
+    connection.execute(
+        """INSERT INTO curated_collection_items(
+            collection_id, item_id, position, payload_json, upstream_missing_since
+        ) VALUES (?, ?, ?, ?, ?)""",
+        (
+            collection_id,
+            entry.id,
+            entry.position,
+            _json_dump(normalize_collection_item(entry.item)),
+            entry.upstream_missing_since,
+        ),
+    )
+
+
+def collection_from_row(connection: sqlite3.Connection, row: sqlite3.Row) -> CuratedCollection:
+    item_rows = connection.execute(
+        """SELECT item_id, position, payload_json, upstream_missing_since
+        FROM curated_collection_items
+        WHERE collection_id = ? ORDER BY position, item_id""",
+        (row["id"],),
+    ).fetchall()
+    items = tuple(
+        CollectionItem(
+            id=str(item["item_id"]),
+            position=int(item["position"]),
+            item=normalize_collection_item(_json_object(item["payload_json"])),
+            upstream_missing_since=str(item["upstream_missing_since"] or ""),
         )
-        return CuratedCollection(
-            id=str(row["id"]),
-            slug=str(row["slug"]),
-            title=str(row["title"]),
-            description=str(row["description"]),
-            owner_user_id=str(row["owner_user_id"] or ""),
-            visibility=str(row["visibility"]),
-            source_kind=str(row["source_kind"]),
-            source_url=str(row["source_url"]),
-            source_label=str(row["source_label"]),
-            built_in=bool(row["built_in"]),
-            version=int(row["version"]),
-            created_at=str(row["created_at"]),
-            updated_at=str(row["updated_at"]),
-            owner_username=str(row["owner_username"] or ""),
-            followed=bool(row["followed"]),
-            items=items,
-            derived_library_id=str(row["derived_library_id"] or ""),
+        for item in item_rows
+    )
+    person_id = str(row["derived_person_id"] or "")
+    person = person_from_id(connection, person_id) if person_id else None
+    return CuratedCollection(
+        id=str(row["id"]),
+        slug=str(row["slug"]),
+        title=str(row["title"]),
+        description=str(row["description"]),
+        owner_user_id=str(row["owner_user_id"] or ""),
+        visibility=str(row["visibility"]),
+        source_kind=str(row["source_kind"]),
+        source_url=str(row["source_url"]),
+        source_label=str(row["source_label"]),
+        built_in=bool(row["built_in"]),
+        version=int(row["version"]),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+        # An instance-owned person collection has no owner, and therefore no
+        # owner name to read either: the join finds nothing by construction.
+        owner_username=str(row["owner_username"] or ""),
+        followed=bool(row["followed"]),
+        items=items,
+        derived_library_id=str(row["derived_library_id"] or ""),
+        derived_person_id=person_id,
+        derived_person_role=str(row["derived_person_role"] or "") if person_id else "",
+        person=person,
+        devices_and_charades_enabled=bool(row["feeds_devices_and_charades"]),
+    )
+
+
+def person_from_id(connection: sqlite3.Connection, person_id: str) -> Person | None:
+    row = connection.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    if row is None:
+        return None
+    aliases = tuple(
+        str(alias["alias"])
+        for alias in connection.execute(
+            "SELECT alias FROM person_aliases WHERE person_id = ? ORDER BY created_at, alias",
+            (person_id,),
         )
+    )
+    return Person(
+        id=str(row["id"]),
+        name=str(row["name"]),
+        wikidata_id=str(row["wikidata_id"] or ""),
+        tmdb_person_id=str(row["tmdb_person_id"] or ""),
+        description=str(row["description"]),
+        birth_year=str(row["birth_year"]),
+        death_year=str(row["death_year"]),
+        image_url=str(row["image_url"]),
+        refreshed_at=str(row["refreshed_at"]),
+        created_at=str(row["created_at"]),
+        updated_at=str(row["updated_at"]),
+        aliases=aliases,
+    )
 
 
 def _slug(value: str) -> str:

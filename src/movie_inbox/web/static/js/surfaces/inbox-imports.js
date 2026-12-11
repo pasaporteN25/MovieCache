@@ -135,9 +135,12 @@ import { openCollection, setSelectedCollectionId } from "./club.js";
           selectedImportDraft = payload;
           importFilter = "all";
           importVisibleCount = IMPORT_PREVIEW_PAGE_SIZE;
-          importDestination = "catalog";
+          // IP8: un tema de FilmAffinity llega para hacerse colección privada; el owner
+          // puede cambiar a «Importar selección» para copiar faltantes al catálogo.
+          importDestination = isTopicDraft(payload) && currentIdentity?.user?.role === "owner" ? "collection" : "catalog";
+          if (importDestination === "collection") fields.importCollectionTitle.value = "";
           selectedImportItems = new Set(
-            (payload.items || []).filter((entry) => entry.catalog_eligible).map((entry) => entry.id)
+            (payload.items || []).filter(canSelectImportItem).map((entry) => entry.id)
           );
           fields.importSourcePanel.hidden = true;
           fields.importReviewPanel.hidden = false;
@@ -166,7 +169,9 @@ import { openCollection, setSelectedCollectionId } from "./club.js";
           failed: "Reintento disponible"
         }[draft.status] || "Borrador listo";
         fields.importReviewTitle.textContent = draft.source?.name || "Previsualización";
-        fields.importReviewMeta.textContent = `${String(draft.source?.format || "").toUpperCase()} · ${Number(counts.total || 0)} filas · ${formatImportExpiry(draft.expires_at)}`;
+        fields.importReviewMeta.textContent = isTopicDraft(draft)
+          ? topicDraftMeta(draft)
+          : `${String(draft.source?.format || "").toUpperCase()} · ${Number(counts.total || 0)} filas · ${formatImportExpiry(draft.expires_at)}`;
         fields.deleteImportDraft.disabled = draft.status === "applying";
         fields.importMetrics.innerHTML = [
           ["total", "Total"],
@@ -183,6 +188,30 @@ import { openCollection, setSelectedCollectionId } from "./club.js";
         renderImportDestination();
         renderImportPreviewRows();
         renderImportResult();
+      }
+
+      export function isTopicDraft(draft) {
+        return draft?.origin === "filmaffinity_topic" && Boolean(draft?.provenance);
+      }
+
+      // IP8: de dónde viene el borrador, si quedó incompleto y si el tema ya se importó.
+      export function topicDraftMeta(draft) {
+        const provenance = draft.provenance || {};
+        const parts = [
+          `Tema de FilmAffinity · ${Number(draft.counts?.total || 0)} fichas`,
+          formatImportExpiry(draft.expires_at),
+          "Lista incompleta: sin documentales ni fichas sin nota media"
+        ];
+        if (provenance.partial) {
+          parts.push(`Importación parcial: ${provenance.partial_message || "FilmAffinity cortó la lectura"}`);
+        }
+        const previous = draft.previous_imports || [];
+        if (previous.length) {
+          const first = previous[0];
+          const when = String(first.imported_at || "").slice(0, 10);
+          parts.push(`Ya importaste este tema${when ? ` el ${when}` : ""}: se crea otra colección, no se fusiona`);
+        }
+        return parts.join(" · ");
       }
 
       export function renderImportDestination() {

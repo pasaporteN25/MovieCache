@@ -17,6 +17,9 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 - **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
   abre, y la 0.10.0 se niega a abrirlo después. Los catálogos también cambian (ver abajo).
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v28 apenas se
+  abre, y la 0.10.0 se niega a abrirlo después. La v27 agrega las personas (directores y
+  reparto) [IP3]; la v28, el interruptor de Charadas y teléfono por colección [IP6/IP8]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
@@ -42,6 +45,50 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 - El owner puede repartir las obras pendientes de Charadas en cuatro dificultades, con teclado o pantalla táctil, avance guardado y deshacer la última decisión.
 - Sonidos opcionales para seleccionar VHS y abrir fichas, apagados por defecto y configurables por dispositivo desde el menú. Las muestras son provisorias para comparación.
 
+- Personas como identidad de la instancia, sólo del lado del servidor [IP3]: una persona
+  se nombra únicamente por un id declarado, el de Wikidata (`wikidata:Q…`) o, si la
+  instancia tiene token de TMDb y Wikidata no la conoce, el de TMDb (`tmdb-person:N`).
+  Nunca se une ni se vincula a nadie por nombre, descripción o fecha. `GET
+  /api/people/search?q=…&role=director|cast` devuelve todos los homónimos con
+  descripción, años, imagen y algunas obras conocidas, y no elige ninguno. Si Wikidata
+  después declara el id de TMDb de una persona que sólo tenía TMDb, adopta el de
+  Wikidata y guarda el anterior como alias. Si quedan dos personas que resultan ser la
+  misma (o Wikidata redirige un id a otro que ya existe), no se fusionan solas: quedan
+  como caso para el owner en `GET /api/people/cases`.
+- La filmografía de una persona es una colección de Club [IP4]: cualquier miembro activo
+  la crea con `POST /api/people/collections` (`person_ref` del candidato elegido y
+  `role`: `director` o `cast`), y la misma persona con el mismo rol siempre da la misma
+  colección. Es de la instancia: no muestra quién la agregó ni quién la sigue
+  (`owner: null`), y sus obras no llevan `en_catalogo` ni disponibilidad. Las obras
+  salen de Wikidata y, si la persona tiene id de TMDb y la instancia token, también de
+  TMDb; se juntan sólo cuando Wikidata declara el id de TMDb de la obra. Si la tenés,
+  te falta o hay que revisarla lo decide la identidad de la obra, como en cualquier
+  colección: que una obra tuya tenga la misma dirección no la vuelve parte de la lista.
+  «Actualizar filmografía» (`POST /api/people/collections/{id}/refresh`, una vez cada
+  15 minutos por persona) nunca cambia el id de una obra ni saca las que la fuente dejó
+  de listar: las marca y el owner decide si quitarlas. El owner también puede unir dos
+  personas que resultaron ser la misma; los seguidores pasan a la que queda.
+- Bajas, API de dispositivos y Charadas para las colecciones de personas [IP6]. Dejar de
+  seguir una colección sigue borrando sólo tu seguimiento: no toca tu catálogo, las
+  obras que copiaste de ahí (que conservan de dónde vinieron), su `en_catalogo` ni tu
+  estado personal, y ahora la respuesta dice cuántas copias se quedan (`kept_copies`).
+  El owner puede retirar una colección de persona (`DELETE
+  /api/people/collections/{id}`): se borra si nadie la sigue y, si alguien la sigue, se
+  despublica; pedir de nuevo esa persona la vuelve a publicar con sus seguidores.
+  `/api/v1/collections` agrega `kind` (`curated`, `library` o `person`) y, para
+  personas, `person` (nombre, rol e ids), sin decir quién la agregó ni quién la sigue;
+  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas (ver el
+  interruptor del owner más abajo). El backup
+  de la instancia incluye las personas, sus alias y sus casos.
+- El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
+  pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
+  como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`
+  por la cookie web normal. Esa cookie depende del teléfono: revocarlo en «Mis
+  dispositivos», cerrar su sesión o cambiar la contraseña la corta; cerrar sesión en la
+  web no desapareja el teléfono. El código nunca va en la URL ni en un log; un código
+  usado, vencido o de un teléfono revocado lleva a `/login`, con el mismo límite de
+  intentos que el login, y un POST disparado desde otro sitio se rechaza. `instance.db`
+  pasa al esquema v26.
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
   más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla
@@ -116,6 +163,37 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   confirmar. No guarda datos nuevos: el idioma o la edición de cada copia (opción B)
   queda para la próxima subida de esquema. Cada caso trae `file_join.copies` y
   `file_join.file_count`.
+
+- Importar un tema de FilmAffinity como colección privada [IP8]. En la tarjeta de tema
+  del buscador de Inicio, el owner (sólo él) tiene «Importar como colección»:
+  `POST /api/imports/filmaffinity-topic` lee hasta 90 fichas (`limit`, 150 como máximo;
+  un pedido por página, al menos 2 s entre pedidos, reusa las páginas que la vista
+  previa ya guardó) y arma un borrador de importación normal, que se revisa en la
+  Bandeja con la clasificación, «Crear colección privada» e «Importar selección» de
+  siempre. Cada ítem es `filmaffinity:filmNNN` con título, año, tipo y enlace a la
+  ficha: sin pósters, notas medias, sinopsis, director ni reparto, y nunca
+  `en_catalogo` ni `_availability`. Una ficha sin año queda en «Revisar»; el nombre del
+  tema y el director no deciden identidad. La colección queda privada, ordenada por año,
+  enlaza al tema y su descripción declara el origen y que la lista es incompleta. Si
+  FilmAffinity corta a mitad (429, desafío anti-bot, formato cambiado), el borrador
+  guarda lo leído y queda marcado «(parcial)»; si corta en la primera página no se crea
+  nada. Reimportar el mismo tema crea otro borrador y avisa «Ya importaste este tema»,
+  sin fusionar. Publicarla en el Club es una acción explícita del owner
+  (`POST /api/collections/{id}/visibility`, botón «Publicar en el Club»), que responde
+  409 con el aviso de origen hasta que se confirma.
+- Las colecciones de personas y de temas de FilmAffinity no entran en Charadas ni en la
+  API del teléfono salvo que el owner lo decida, colección por colección [IP6/IP8]
+  (decisión del owner del 2026-12-10). `instance.db` pasa a v28 con la columna
+  `curated_collections.feeds_devices_and_charades` (0 por defecto, así que lo que ya
+  existía queda afuera). El resumen de colección (`GET /api/collections` y el detalle)
+  suma `feeds_devices_and_charades`: arranca en `false` para personas y temas y es
+  siempre `true` para el resto. `POST /api/collections/{id}/devices-and-charades` con
+  `{"enabled": bool}` lo cambia: sólo el owner (un miembro recibe 403 `owner_required`)
+  y sólo para personas y temas (otra colección, 400 `not_toggleable`). Apagada, Charadas
+  no la usa y `/api/v1/collections` no la lista (sus ítems responden 404), igual que si
+  se hubiera dejado de seguir; encendida, se comporta como cualquier colección seguida.
+  En el detalle de una colección de tema, el owner tiene «Incluir en Charadas y en el
+  teléfono» / «Quitar de Charadas y del teléfono» junto a «Publicar en el Club».
 
 ### Cambiado
 

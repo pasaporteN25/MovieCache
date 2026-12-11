@@ -43,6 +43,7 @@ from movie_inbox.application.library_service import (
 )
 from movie_inbox.application.member_service import MemberService
 from movie_inbox.application.pairing_service import PairingService
+from movie_inbox.application.people_service import PeopleService
 from movie_inbox.application.privacy_service import PrivacyService
 from movie_inbox.application.public_presentation_service import PublicPresentationService
 from movie_inbox.application.public_ratings_service import PublicRatingsService
@@ -74,6 +75,8 @@ from movie_inbox.infrastructure.import_parsers import parse_import_content
 from movie_inbox.infrastructure.import_repository import SqliteImportDraftRepository
 from movie_inbox.infrastructure.library_repository import SqliteLibraryRepository
 from movie_inbox.infrastructure.library_scanner import scan_media_files
+from movie_inbox.infrastructure.people_repository import SqlitePeopleRepository
+from movie_inbox.infrastructure.people_sources import TmdbPeopleGateway, WikidataPeopleGateway
 from movie_inbox.infrastructure.personal_catalogs import SqlitePersonalCatalogProvisioner
 from movie_inbox.infrastructure.public_presentation_repository import (
     SqlitePublicPresentationRepository,
@@ -126,11 +129,13 @@ from movie_inbox.web.routers import (
     device_auth,
     device_catalog,
     device_charades,
+    device_handoff,
     home,
     images,
     imports,
     integrations,
     pairing,
+    people,
     public_presentations,
     ratings,
     scanner,
@@ -308,6 +313,13 @@ def create_app(config: ViewerConfig) -> FastAPI:
         ),
     )
     collection_service = CollectionService(collection_repository)
+    # [IP3] TMDb is a person source only when the instance has a token; without
+    # one, people come from Wikidata alone (owner decision Q4, 2026-12-10).
+    people_service = PeopleService(
+        SqlitePeopleRepository(instance_db),
+        WikidataPeopleGateway(),
+        TmdbPeopleGateway(streaming_adapter) if streaming_adapter else None,
+    )
     public_presentation_service = PublicPresentationService(
         SqlitePublicPresentationRepository(instance_db), collection_repository
     )
@@ -381,6 +393,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.state.privacy_service = privacy_service
     app.state.collection_repository = collection_repository
     app.state.collection_service = collection_service
+    app.state.people_service = people_service
     app.state.public_presentation_service = public_presentation_service
     app.state.public_presentation_limiter = public_presentation_limiter
     app.state.home_service = home_service
@@ -442,8 +455,12 @@ def create_app(config: ViewerConfig) -> FastAPI:
     def charades_collections(identity: AuthenticatedIdentity) -> list[dict[str, Any]]:
         # Following a collection does not copy its works, so they are read from
         # the collection store rather than found in the personal catalogue.
+        # [IP6/IP8] Person and topic collections stay out unless the owner
+        # lets them in: following an actor with two hundred films would
+        # reshape the deck and its fingerprint (owner's decision of
+        # 2026-12-10, question 5).
         rows: list[dict[str, Any]] = []
-        for collection in collection_service.followed_collections(identity.user.id):
+        for collection in collection_service.device_collections(identity.user.id):
             rows.extend(dict(entry.item) for entry in collection.items)
         return rows
 
@@ -645,6 +662,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.include_router(curation.router)
     app.include_router(imports.router)
     app.include_router(club.router)
+    app.include_router(people.router)
     app.include_router(admin.router)
     app.include_router(integrations.router)
     app.include_router(api_keys.router)
@@ -655,6 +673,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.include_router(search.router)
     app.include_router(pairing.router)
     app.include_router(device_auth.router)
+    app.include_router(device_handoff.router)
     app.include_router(device_catalog.router)
     app.include_router(device_charades.router)
     app.include_router(public_presentations.router)
