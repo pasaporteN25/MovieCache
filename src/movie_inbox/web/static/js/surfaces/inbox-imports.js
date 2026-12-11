@@ -221,7 +221,7 @@ import { openCollection, setSelectedCollectionId } from "./club.js";
             ? `Posible: ${candidate.title || candidate.id || "obra existente"}${candidate.year ? ` (${candidate.year})` : ""}`
             : importReasonLabel(entry.reason);
           return `<tr data-state="${escapeAttr(entry.state || "invalid")}">
-            <td><input type="checkbox" data-import-item="${escapeAttr(entry.id || "")}" aria-label="Seleccionar ${escapeAttr(title)}" ${selected ? "checked" : ""} ${eligible ? "" : "disabled"}></td>
+            <td><label class="import-item-select"><input type="checkbox" data-import-item="${escapeAttr(entry.id || "")}" aria-label="Seleccionar ${escapeAttr(title)}" ${selected ? "checked" : ""} ${eligible ? "" : "disabled"}></label></td>
             <td><span class="import-title-cell"><strong>${escapeHtml(title)}</strong>${original ? `<small>${escapeHtml(original)}</small>` : ""}</span></td>
             <td><span class="import-data-cell">${escapeHtml(data)}${link ? `<br>${escapeHtml(link)}` : ""}</span></td>
             <td><span class="import-state-cell"><span class="import-state-badge ${escapeAttr(entry.state || "invalid")}">${escapeHtml(importStateLabel(entry.state))}</span><small>${escapeHtml(detail)}</small></span></td>

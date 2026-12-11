@@ -1,0 +1,179 @@
+/* Material de Inicio y del mostrador U10, compartido por las vistas de MW1.5. */
+:root {
+  --vhs-wall: #091a22 url("../img/home-surface-petroleum-v2.png") repeat 0 0 / 768px 768px;
+  --vhs-plaque: #081b22 url("../img/home-category-plaque-inset-v1.png") center / 103.6% 214% no-repeat;
+  --vhs-shelf-edge: linear-gradient(#74613e, #b29660 2px, #433722 4px, #171d1c 9px);
+  --vhs-warm-ink: #eedbb5;
+  --vhs-secondary-ink: #b4c7c9;
+  --vhs-data-ink: #9cdae0;
+  --vhs-brass: #826b42;
+  --vhs-screen: #031117;
+  --vhs-case: #05141a;
+  --vhs-poster-well: #030b10;
+  --vhs-field: #061a22;
+  --vhs-field-border: #65858b;
+  --vhs-control: #0c242c;
+  --vhs-control-ink: #e4eff0;
+  --vhs-selected: #24464b;
+  --vhs-selected-edge: #8fdde2;
+  --vhs-focus: #7fe2eb;
+  --vhs-plaque-font: "Oswald", "Arial Narrow", sans-serif;
+  --vhs-title-font: "Barlow Condensed", "Arial Narrow", sans-serif;
+  --vhs-data-font: "IBM Plex Mono", "Courier New", monospace;
+}
+
+body:has(:is(#clubView, #inboxView, #adminView):not([hidden])) {
+  background: var(--vhs-wall);
+}
+body:has(:is(#clubView, #inboxView, #adminView):not([hidden]))::before { display: none; }
+
+/* El cromo mantiene las medidas y los estados de MW1.3. */
+body:has(:is(#clubView, #inboxView, #adminView):not([hidden])) :is(.app-header, .primary-nav, .system-menu-panel) {
+  background: var(--vhs-screen);
+  border-color: var(--vhs-brass);
+}
+
+:is(#clubView, #inboxView, #adminView),
+body:has(:is(#clubView, #inboxView, #adminView):not([hidden])) .app-header,
+:is(
+  #memberDialog, #editMemberDialog, #archiveMemberDialog, #temporaryPasswordDialog, #libraryDialog,
+  body:has(#clubView:not([hidden])) #sharedDetailDialog,
+  body:has(#inboxView:not([hidden])) #mergeComparatorDialog
+) {
+  --ink: var(--vhs-warm-ink);
+  --muted: var(--vhs-secondary-ink);
+  --line: var(--vhs-brass);
+  --panel: var(--vhs-screen);
+  --surface-app: var(--vhs-screen);
+  --surface-panel: var(--vhs-screen);
+  --surface-deep: var(--vhs-poster-well);
+  --surface-control: var(--vhs-field);
+  --surface-quiet: var(--vhs-control);
+  --surface-control-muted: var(--vhs-control);
+  --surface-shade: var(--vhs-selected);
+  --control-border: var(--vhs-field-border);
+  --text-primary: var(--vhs-control-ink);
+  --text-secondary: var(--vhs-secondary-ink);
+  --text-placeholder: var(--vhs-secondary-ink);
+  --text-highlight: var(--vhs-data-ink);
+  --text-soft: var(--vhs-control-ink);
+  --text-soft-strong: var(--vhs-control-ink);
+  --text-field-label: var(--vhs-secondary-ink);
+  --text-cyan-soft: var(--vhs-data-ink);
+  --teal: var(--vhs-focus);
+  --focus-ring: 3px solid var(--vhs-focus);
+  --font-label: var(--vhs-data-font);
+  color: var(--ink);
+}
+
+:is(.club-heading, .curation-heading, .admin-heading) {
+  background: var(--vhs-screen);
+  border-top: 1px solid var(--vhs-brass);
+  padding-inline: 12px;
+}
+:is(.club-heading, .curation-heading, .admin-heading) > div { min-width: 0; }
+:is(#clubTitle, #inboxTitle, #adminTitle) {
+  background: var(--vhs-plaque);
+  color: var(--ink);
+  display: inline-block;
+  font: 400 30px/1.15 var(--vhs-plaque-font);
+  font-synthesis: none;
+  letter-spacing: .025em;
+  max-width: 100%;
+  padding: 4px 12px 6px;
+  text-transform: uppercase;
+}
+:is(.club-heading, .curation-heading, .admin-heading) .eyebrow {
+  color: var(--vhs-data-ink);
+  font: 400 var(--text-caption)/1.4 var(--vhs-data-font);
+  letter-spacing: .06em;
+  text-shadow: none;
+}
+
+body:has(#clubView:not([hidden])) #sharedDetailDialog,
+body:has(#clubView:not([hidden])) #sharedDetailDialog :is(.drawer-body, .drawer-top) {
+  background: var(--vhs-screen);
+  border-color: var(--vhs-brass);
+}
+body:has(#clubView:not([hidden])) #sharedDetailDialog .drawer-intro h2 {
+  font-family: var(--vhs-title-font);
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1.1;
+}
+body:has(#clubView:not([hidden])) #sharedDetailDialog .drawer-byline span {
+  background: var(--surface-quiet);
+  border-color: var(--line);
+}
+
+body:has(#inboxView:not([hidden])) #mergeComparatorDialog {
+  border-color: var(--vhs-brass);
+}
+body:has(#inboxView:not([hidden])) #mergeComparatorDialog .merge-comparator-header {
+  border-color: var(--line);
+}
+body:has(#inboxView:not([hidden])) #mergeComparatorDialog .merge-comparator-header h2 {
+  font: 600 28px/1.1 var(--vhs-title-font);
+}
+body:has(#inboxView:not([hidden])) #mergeComparatorDialog
+  :is(.merge-comparator-fields, .merge-field-group > header) {
+  background: var(--vhs-screen);
+  border-color: var(--line);
+}
+body:has(#inboxView:not([hidden])) #mergeComparatorDialog
+  :is(.merge-comparator-summary, .merge-choice:not(:hover, :has(input:checked)), .merge-survivor-control input:not(:checked) + span, .merge-list-value > span) {
+  background: var(--vhs-case);
+  border-color: var(--line);
+}
+
+:is(#clubView, #inboxView, #adminView) :is(.search-action, .action-primary) {
+  background: var(--red);
+  color: var(--on-accent);
+}
+:is(#clubView, #inboxView, #adminView) :is(.search-action, .action-primary):disabled {
+  background: var(--surface-quiet);
+  border-color: var(--control-border);
+  color: var(--muted);
+}
+
+#inboxView :is(.curation-detail, .import-stage, .scanner-queue-detail),
+#adminView .admin-section {
+  box-shadow: inset 0 5px 12px #0008;
+}
+
+@media (pointer: coarse), (max-width: 640px) {
+  :is(#clubView, #inboxView, #adminView, .member-dialog:not(.devices-dialog, .privacy-dialog))
+    :is(button, select, summary, input:not([type="checkbox"], [type="radio"], [type="file"], [type="range"])) {
+    min-height: var(--touch-target);
+  }
+  :is(#clubView, #inboxView, #adminView, .member-dialog:not(.devices-dialog, .privacy-dialog))
+    :is(button, summary) {
+    min-width: var(--touch-target);
+  }
+  :is(#clubView, #inboxView, #adminView, .member-dialog:not(.devices-dialog, .privacy-dialog))
+    label:has(input:is([type="checkbox"], [type="radio"])) {
+    min-height: var(--touch-target);
+  }
+  #clubView .collection-item-select,
+  #inboxView .import-item-select { min-width: var(--touch-target); }
+  #adminView .admin-section-nav a { min-height: var(--touch-target); }
+  #inboxView .scanner-candidate-links a,
+  body:has(#clubView:not([hidden])) #sharedDetailDialog .shared-detail-links a {
+    align-items: center;
+    display: inline-flex;
+    justify-content: center;
+    min-height: var(--touch-target);
+    min-width: var(--touch-target);
+  }
+  body:has(#inboxView:not([hidden])) #mergeComparatorDialog
+    :is(button, .merge-choice, .merge-show-all, .merge-survivor-control label > span) {
+    min-height: var(--touch-target);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .library-toggle-track,
+  .library-toggle-track > span {
+    transition: none;
+  }
+}
