@@ -348,3 +348,37 @@ body:has(#collectionView:not([hidden])) main {
   #collectionView::before { border-image: none; border: 1px solid CanvasText; inset: 0; clip-path: none; }
   #collectionView .collection-case::after { background: CanvasText; }
 }
+
+/* MW1.3b: keep the counter compact without clipping its controls. */
+#collectionView .collection-sort-row { display: block; border: 0; padding: 0; }
+#collectionView .collection-sort-row summary {
+  color: var(--counter-data); cursor: pointer; font: 400 12px/1.4 var(--counter-data-font);
+  min-height: 44px; display: flex; align-items: center;
+}
+#collectionView .collection-sort-row summary::before { content: "+"; margin-right: 6px; }
+#collectionView .collection-sort-row[open] summary::before { content: "−"; }
+#collectionView .collection-order-actions { flex-wrap: wrap; }
+#collectionView .collection-order-actions button { min-height: 44px; font: 400 13px/1.2 var(--counter-data-font); background: #0c242c; border: 1px solid #657879; color: #e4eff0; }
+#collectionView :is(.collection-sort-row summary, button):focus-visible { outline: 3px solid #8be3e9; outline-offset: 2px; }
+@media (max-width: 700px) {
+  #collectionView .collection-task-header { grid-template-columns: minmax(0, 1fr) auto; }
+  #collectionView .collection-task-heading h2 { white-space: nowrap; font-size: 22px; padding-inline: 10px; }
+  #collectionView .search-console { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
+  #collectionView .search-main, #collectionView .search-main:not(:has(#clearManualSearch:not([hidden]))) { grid-template-columns: minmax(0, 1fr) auto; grid-column: 1 / -1; }
+  #collectionView .search-main:has(#clearManualSearch:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto 44px; }
+  #collectionView .search-main .search-field { grid-column: 1; grid-row: 1; }
+  #collectionView #searchButton { grid-column: 2; grid-row: 1; width: auto; padding-inline: 10px; }
+  #collectionView #clearManualSearch { grid-column: 3; grid-row: 1; min-width: 44px; min-height: 44px; }
+  #collectionView .search-secondary { grid-column: 1; align-self: center; }
+  #collectionView .collection-filter-toolbar { grid-column: 2; grid-row: 2; }
+  #collectionView .collection-filter-toolbar > button { min-height: 44px; width: auto; }
+  #collectionView .source-toggle { min-height: 32px; }
+  #collectionView .search-options { gap: 2px 12px; }
+  #collectionView .collection-results-toolbar { padding: 6px 10px; gap: 4px 12px; }
+  #collectionView .collection-order-control { width: auto; flex: 1 1 150px; }
+  #collectionView #grid { padding-top: 12px; }
+}
+@media (max-width: 380px) {
+  #collectionView .collection-task-heading h2 { font-size: 20px; }
+  #collectionView .collection-task-actions button { max-width: 130px; }
+}

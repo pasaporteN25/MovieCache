@@ -74,6 +74,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   membresía de 200 obras 7,7 s → 2,8 s y 65 búsquedas 79 s → 8,9 s. La búsqueda
   devuelve lo mismo: Search Lab sigue con precisión de auto-match 1.000.
 - Bandeja adapta sus pestañas y filtros a pantallas chicas, agrupa el mantenimiento y mejora la legibilidad de los casos.
+- Colección compacta sus controles en teléfonos, agrupa las acciones secundarias de resultados y amplía los controles de búsqueda para facilitar su uso táctil. [MW1.3b]
 
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
