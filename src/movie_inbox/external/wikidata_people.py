@@ -315,3 +315,114 @@ def _binding_value(row: dict[str, Any], name: str) -> str:
 def _qid_from_uri(value: str) -> str:
     match = _QID_URI.search(value)
     return match.group(1) if match else ""
+
+
+# [IP4] What counts as a work in a filmography: anything whose type descends
+# from one of these. A TV episode, a play or a music video directed by the
+# same person is not a work this catalogue holds, and is left out.
+WIKIDATA_WORK_KINDS = (
+    ("anime", "Q20650540"),
+    ("anime", "Q63952888"),
+    ("documental", "Q93204"),
+    ("serie", "Q5398426"),
+    ("pelicula", "Q11424"),
+)
+_KIND_PRIORITY = {"anime": 0, "documental": 1, "serie": 2, "pelicula": 3}
+
+
+def fetch_wikidata_filmography(wikidata_id: str, role: str) -> list[dict[str, Any]]:
+    """Works where the person is P57 (director) or P161 (cast), per Wikidata."""
+
+    qid = normalize_wikidata_id(wikidata_id)
+    prop = WIKIDATA_ROLE_PROPERTIES.get(role, "")
+    if not qid or not prop:
+        return []
+    kinds = "\n  UNION ".join(
+        f'{{ ?work wdt:P31/wdt:P279* wd:{kind_qid} . BIND("{kind}" AS ?kind) }}'
+        for kind, kind_qid in WIKIDATA_WORK_KINDS
+    )
+    query = f"""SELECT ?work ?kind ?es ?en ?original ?date ?imdb ?tmdbMovie ?tmdbTv WHERE {{
+  ?work wdt:{prop} wd:{qid} .
+  {kinds}
+  OPTIONAL {{ ?work rdfs:label ?es . FILTER(LANG(?es) = "es") }}
+  OPTIONAL {{ ?work rdfs:label ?en . FILTER(LANG(?en) = "en") }}
+  OPTIONAL {{ ?work wdt:P1476 ?original . }}
+  OPTIONAL {{ ?work wdt:P577 ?date . }}
+  OPTIONAL {{ ?work wdt:P345 ?imdb . }}
+  OPTIONAL {{ ?work wdt:P4947 ?tmdbMovie . }}
+  OPTIONAL {{ ?work wdt:P4983 ?tmdbTv . }}
+}} LIMIT 8000"""
+    raw = fetch_json(f"{WIKIDATA_SPARQL_URL}?format=json&query=" + quote(query), timeout=25)
+    return wikidata_filmography(raw)
+
+
+def wikidata_filmography(raw: dict[str, Any]) -> list[dict[str, Any]]:
+    """One collection item per work, from SPARQL rows (one row per value combo)."""
+
+    works: dict[str, dict[str, Any]] = {}
+    for binding in object_list(object_dict(raw.get("results")).get("bindings")):
+        row = object_dict(binding)
+        qid = _qid_from_uri(_binding_value(row, "work"))
+        if not qid:
+            continue
+        work = works.setdefault(
+            qid,
+            {
+                "kinds": set(),
+                "es": "",
+                "en": "",
+                "original": "",
+                "years": set(),
+                "imdb": set(),
+                "movie": set(),
+                "tv": set(),
+            },
+        )
+        kind = _binding_value(row, "kind")
+        if kind in _KIND_PRIORITY:
+            work["kinds"].add(kind)
+        for name in ("es", "en", "original"):
+            value = _binding_value(row, name).strip()
+            if value and not work[name]:
+                work[name] = value
+        year = re.match(r"^\+?(\d{4})-", _binding_value(row, "date"))
+        if year:
+            work["years"].add(year.group(1))
+        imdb = _binding_value(row, "imdb").strip().lower()
+        if re.fullmatch(r"tt\d{7,9}", imdb):
+            work["imdb"].add(imdb)
+        for name, field_name in (("movie", "tmdbMovie"), ("tv", "tmdbTv")):
+            tmdb_id = normalize_tmdb_person_id(_binding_value(row, field_name))
+            if tmdb_id:
+                work[name].add(tmdb_id)
+    items: list[dict[str, Any]] = []
+    for qid, work in works.items():
+        title = work["es"] or work["en"] or work["original"]
+        if not title or not work["kinds"]:
+            continue
+        kind = min(work["kinds"], key=lambda value: _KIND_PRIORITY[value])
+        item: dict[str, Any] = {
+            "id": f"wikidata:{qid}",
+            "source": "wikidata",
+            "url": f"https://www.wikidata.org/wiki/{qid}",
+            "wikidata_id": qid,
+            "title": title,
+            "spanish_title": work["es"],
+            "english_title": work["en"],
+            "original_title": work["original"],
+            "year": min(work["years"]) if work["years"] else "",
+            "kind": kind,
+        }
+        if len(work["imdb"]) == 1:
+            item["imdb_url"] = f"https://www.imdb.com/title/{next(iter(work['imdb']))}/"
+        # A TMDb id only when Wikidata states exactly one: two would be a
+        # Wikidata problem, and guessing which is right is not ours to do.
+        tmdb_refs = [("movie", value) for value in work["movie"]] + [
+            ("tv", value) for value in work["tv"]
+        ]
+        if len(tmdb_refs) == 1:
+            media_type, tmdb_id = tmdb_refs[0]
+            item["tmdb_id"] = tmdb_id
+            item["tmdb_url"] = f"https://www.themoviedb.org/{media_type}/{tmdb_id}"
+        items.append(item)
+    return items

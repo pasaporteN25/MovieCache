@@ -59,8 +59,18 @@ class CollectionService:
         for entry in collection.items:
             membership = catalog_membership(entry.item, prepared)
             counts[membership["state"]] += 1
-            rows.append({**entry.item, "collection_item_id": entry.id, "catalog": membership})
-        return {**self._summary(collection), "counts": counts, "items": rows}
+            row = {**entry.item, "collection_item_id": entry.id, "catalog": membership}
+            if collection.kind == "person":
+                # [IP4] Still listed, so nobody loses a film they were reading
+                # about; flagged, so the owner can decide.
+                row["upstream_missing_since"] = entry.upstream_missing_since or None
+            rows.append(row)
+        summary = self._summary(collection)
+        return {
+            **summary,
+            "counts": {**counts, "upstream_missing": summary["counts"]["upstream_missing"]},
+            "items": rows,
+        }
 
     def set_following(self, user_id: str, collection_id: str, following: bool) -> dict[str, Any]:
         self._require_collection(user_id, collection_id)
@@ -146,27 +156,50 @@ class CollectionService:
 
     @staticmethod
     def _summary(collection: CuratedCollection) -> dict[str, Any]:
-        return {
-            "id": collection.id,
-            "slug": collection.slug,
-            "title": collection.title,
-            "description": collection.description,
-            "visibility": collection.visibility,
-            "source_kind": collection.source_kind,
-            "source_url": collection.source_url,
-            "source_label": collection.source_label,
-            "built_in": collection.built_in,
-            "version": collection.version,
-            "created_at": collection.created_at,
-            "updated_at": collection.updated_at,
-            "followed": collection.followed,
-            "owner": {
-                "id": collection.owner_user_id,
-                "username": collection.owner_username,
-            },
-            "counts": {"total": len(collection.items)},
-            "preview": [entry.item for entry in collection.items[:4]],
-        }
+        return collection_summary(collection)
+
+
+def collection_summary(collection: CuratedCollection) -> dict[str, Any]:
+    """What any reader of a collection may see about it.
+
+    [IP4] A person collection belongs to the instance: it has no owner, and
+    who added it is not recorded, so `owner` is null rather than a name. No
+    summary ever says who follows a collection or how many do.
+    """
+
+    person = collection.person
+    return {
+        "id": collection.id,
+        "slug": collection.slug,
+        "title": collection.title,
+        "description": collection.description,
+        "kind": collection.kind,
+        "visibility": collection.visibility,
+        "source_kind": collection.source_kind,
+        "source_url": collection.source_url,
+        "source_label": collection.source_label,
+        "built_in": collection.built_in,
+        "version": collection.version,
+        "created_at": collection.created_at,
+        "updated_at": collection.updated_at,
+        "followed": collection.followed,
+        "owner": None
+        if collection.kind == "person"
+        else {
+            "id": collection.owner_user_id,
+            "username": collection.owner_username,
+        },
+        "person": {**person.to_dict(), "role": collection.derived_person_role}
+        if person is not None
+        else None,
+        "counts": {
+            "total": len(collection.items),
+            "upstream_missing": sum(
+                1 for entry in collection.items if entry.upstream_missing_since
+            ),
+        },
+        "preview": [entry.item for entry in collection.items[:4]],
+    }
 
 
 def _utc_now() -> str:

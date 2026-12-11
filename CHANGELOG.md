@@ -27,6 +27,19 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   Wikidata y guarda el anterior como alias. Si quedan dos personas que resultan ser la
   misma (o Wikidata redirige un id a otro que ya existe), no se fusionan solas: quedan
   como caso para el owner en `GET /api/people/cases`.
+- La filmografía de una persona es una colección de Club [IP4]: cualquier miembro activo
+  la crea con `POST /api/people/collections` (`person_ref` del candidato elegido y
+  `role`: `director` o `cast`), y la misma persona con el mismo rol siempre da la misma
+  colección. Es de la instancia: no muestra quién la agregó ni quién la sigue
+  (`owner: null`), y sus obras no llevan `en_catalogo` ni disponibilidad. Las obras
+  salen de Wikidata y, si la persona tiene id de TMDb y la instancia token, también de
+  TMDb; se juntan sólo cuando Wikidata declara el id de TMDb de la obra. Si la tenés,
+  te falta o hay que revisarla lo decide la identidad de la obra, como en cualquier
+  colección: que una obra tuya tenga la misma dirección no la vuelve parte de la lista.
+  «Actualizar filmografía» (`POST /api/people/collections/{id}/refresh`, una vez cada
+  15 minutos por persona) nunca cambia el id de una obra ni saca las que la fuente dejó
+  de listar: las marca y el owner decide si quitarlas. El owner también puede unir dos
+  personas que resultaron ser la misma; los seguidores pasan a la que queda.
 - El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
   pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
   como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`

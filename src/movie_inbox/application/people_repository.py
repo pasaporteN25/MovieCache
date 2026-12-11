@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
-from movie_inbox.domain.collections import CuratedCollection
+from movie_inbox.domain.collections import CollectionItem, CuratedCollection
 from movie_inbox.domain.people import Person, PersonCandidate, PersonIdentityCase
 
 
@@ -63,6 +64,32 @@ class PeopleRepository(Protocol):
 
     def person_collections(self, person_id: str, user_id: str = "") -> list[CuratedCollection]: ...
 
+    def get_person_collection(
+        self, collection_id: str, user_id: str = ""
+    ) -> CuratedCollection | None: ...
+
+    def create_person_collection(
+        self, collection: CuratedCollection
+    ) -> tuple[CuratedCollection, bool]: ...
+
+    def save_person_collection(
+        self,
+        collection_id: str,
+        *,
+        title: str,
+        description: str,
+        source_url: str,
+        source_label: str,
+        items: Sequence[CollectionItem],
+        changed: bool,
+    ) -> CuratedCollection: ...
+
+    def republish_person_collection(self, collection_id: str) -> None: ...
+
+    def merge_people(
+        self, keep_id: str, drop_id: str, merged_items: Mapping[str, Sequence[CollectionItem]]
+    ) -> None: ...
+
 
 class WikidataPeopleSource(Protocol):
     def search_people(self, query: str, *, limit: int) -> list[PersonCandidate]:
@@ -77,8 +104,14 @@ class WikidataPeopleSource(Protocol):
         """Items whose own P4985 statement names this TMDb id."""
         ...
 
+    def filmography(self, wikidata_id: str, role: str) -> list[dict[str, Any]]:
+        """Collection items for the works where the person has this role."""
+        ...
+
 
 class TmdbPeopleSource(Protocol):
     def search_people(self, query: str, *, limit: int) -> list[PersonCandidate]: ...
 
     def person(self, tmdb_person_id: str) -> PersonCandidate | None: ...
+
+    def filmography(self, tmdb_person_id: str, role: str) -> list[dict[str, Any]]: ...

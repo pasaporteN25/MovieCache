@@ -5,13 +5,13 @@ from __future__ import annotations
 import sqlite3
 import threading
 import uuid
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import closing, contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
 from movie_inbox.application.people_repository import PeopleRepositoryError, PersonIdConflict
-from movie_inbox.domain.collections import CuratedCollection
+from movie_inbox.domain.collections import CollectionItem, CuratedCollection
 from movie_inbox.domain.people import (
     PERSON_CASE_STATES,
     Person,
@@ -20,7 +20,12 @@ from movie_inbox.domain.people import (
     normalize_wikidata_id,
     person_case_key,
 )
-from movie_inbox.infrastructure.collection_repository import collection_from_row, person_from_id
+from movie_inbox.infrastructure.collection_repository import (
+    collection_from_row,
+    insert_collection,
+    insert_collection_item,
+    person_from_id,
+)
 
 _ALIAS_REASONS = {"tmdb_adopted_wikidata", "wikidata_redirect", "owner_merge"}
 
@@ -240,6 +245,158 @@ class SqlitePeopleRepository:
             ).fetchall()
             return [collection_from_row(connection, row) for row in rows]
 
+    def get_person_collection(
+        self, collection_id: str, user_id: str = ""
+    ) -> CuratedCollection | None:
+        with self._read("Cannot read person collection") as connection:
+            row = _collection_row(connection, "c.id = ?", (collection_id,), user_id)
+            if row is None or not row["derived_person_id"]:
+                return None
+            return collection_from_row(connection, row)
+
+    def create_person_collection(
+        self, collection: CuratedCollection
+    ) -> tuple[CuratedCollection, bool]:
+        """Insert, or return the one (person, role) already has.
+
+        The UNIQUE index is what settles two members adding the same person at
+        once; whoever comes second gets the first one's collection.
+        """
+
+        if not collection.derived_person_id or collection.owner_user_id:
+            raise ValueError("A person collection belongs to the instance, not to a member")
+        with self._write("Cannot create person collection") as connection:
+            existing = _collection_row(
+                connection,
+                "c.derived_person_id = ? AND c.derived_person_role = ?",
+                (collection.derived_person_id, collection.derived_person_role),
+            )
+            if existing is not None:
+                return collection_from_row(connection, existing), False
+            insert_collection(connection, collection)
+            row = _collection_row(connection, "c.id = ?", (collection.id,))
+            assert row is not None
+            return collection_from_row(connection, row), True
+
+    def save_person_collection(
+        self,
+        collection_id: str,
+        *,
+        title: str,
+        description: str,
+        source_url: str,
+        source_label: str,
+        items: Sequence[CollectionItem],
+        changed: bool,
+    ) -> CuratedCollection:
+        """Replace the items, bumping version and updated_at only on a real change.
+
+        A device replica re-reads a collection when its `updated_at` moves, so a
+        refresh that found nothing new must not move it.
+        """
+
+        with self._write("Cannot save person collection") as connection:
+            current = connection.execute(
+                "SELECT title, description, source_url, source_label FROM curated_collections"
+                " WHERE id = ? AND derived_person_id IS NOT NULL",
+                (collection_id,),
+            ).fetchone()
+            if current is None:
+                raise PeopleRepositoryError("Person collection disappeared")
+            details_changed = tuple(current) != (title, description, source_url, source_label)
+            if changed or details_changed:
+                connection.execute(
+                    """UPDATE curated_collections SET title = ?, description = ?,
+                    source_url = ?, source_label = ?, version = version + 1, updated_at = ?
+                    WHERE id = ?""",
+                    (title, description, source_url, source_label, _utc_now(), collection_id),
+                )
+            if changed:
+                _replace_items(connection, collection_id, items)
+            row = _collection_row(connection, "c.id = ?", (collection_id,))
+            assert row is not None
+            return collection_from_row(connection, row)
+
+    def republish_person_collection(self, collection_id: str) -> None:
+        with self._write("Cannot republish person collection") as connection:
+            connection.execute(
+                """UPDATE curated_collections SET visibility = 'published', updated_at = ?
+                WHERE id = ? AND derived_person_id IS NOT NULL AND visibility = 'private'""",
+                (_utc_now(), collection_id),
+            )
+
+    def merge_people(
+        self, keep_id: str, drop_id: str, merged_items: Mapping[str, Sequence[CollectionItem]]
+    ) -> None:
+        """[IP3 case] Fold one person row into another, on the owner's word.
+
+        Followers of the folded collection now follow the kept one; a role the
+        kept person had no collection for simply changes hands, with its id.
+        """
+
+        now = _utc_now()
+        with self._write("Cannot merge people") as connection:
+            keep = person_from_id(connection, keep_id)
+            drop = person_from_id(connection, drop_id)
+            if keep is None or drop is None or keep.id == drop.id:
+                raise PeopleRepositoryError("Both people must exist to merge them")
+            kept_roles = {
+                str(row["derived_person_role"]): str(row["id"])
+                for row in connection.execute(
+                    "SELECT id, derived_person_role FROM curated_collections"
+                    " WHERE derived_person_id = ?",
+                    (keep.id,),
+                )
+            }
+            for row in connection.execute(
+                "SELECT id, derived_person_role FROM curated_collections"
+                " WHERE derived_person_id = ?",
+                (drop.id,),
+            ).fetchall():
+                role, dropped = str(row["derived_person_role"]), str(row["id"])
+                target = kept_roles.get(role)
+                if target is None:
+                    connection.execute(
+                        "UPDATE curated_collections SET derived_person_id = ?, updated_at = ?"
+                        " WHERE id = ?",
+                        (keep.id, now, dropped),
+                    )
+                    continue
+                connection.execute(
+                    """INSERT OR IGNORE INTO collection_follows(collection_id, user_id, followed_at)
+                    SELECT ?, user_id, followed_at FROM collection_follows
+                    WHERE collection_id = ?""",
+                    (target, dropped),
+                )
+                if role in merged_items:
+                    _replace_items(connection, target, merged_items[role])
+                    connection.execute(
+                        "UPDATE curated_collections SET version = version + 1, updated_at = ?"
+                        " WHERE id = ?",
+                        (now, target),
+                    )
+                connection.execute("DELETE FROM curated_collections WHERE id = ?", (dropped,))
+            connection.execute(
+                "UPDATE person_aliases SET person_id = ? WHERE person_id = ?", (keep.id, drop.id)
+            )
+            connection.execute("DELETE FROM people WHERE id = ?", (drop.id,))
+            aliases = [drop.id]
+            if drop.tmdb_person_id and keep.tmdb_person_id != drop.tmdb_person_id:
+                if keep.tmdb_person_id:
+                    aliases.append(f"tmdb-person:{drop.tmdb_person_id}")
+                else:
+                    connection.execute(
+                        "UPDATE people SET tmdb_person_id = ? WHERE id = ?",
+                        (drop.tmdb_person_id, keep.id),
+                    )
+            for alias in aliases:
+                if alias != keep.id:
+                    connection.execute(
+                        """INSERT OR REPLACE INTO person_aliases(alias, person_id, reason,
+                        created_at) VALUES (?, ?, 'owner_merge', ?)""",
+                        (alias, keep.id, now),
+                    )
+
     @contextmanager
     def _read(self, message: str) -> Iterator[sqlite3.Connection]:
         with self._thread_lock:
@@ -272,6 +429,36 @@ class SqlitePeopleRepository:
         connection.execute("PRAGMA foreign_keys = ON")
         connection.execute(f"PRAGMA busy_timeout = {int(self.busy_timeout * 1000)}")
         return connection
+
+
+def _collection_row(
+    connection: sqlite3.Connection,
+    where: str,
+    parameters: tuple[str, ...],
+    user_id: str = "",
+) -> sqlite3.Row | None:
+    row: sqlite3.Row | None = connection.execute(
+        f"""SELECT c.*, u.username AS owner_username,
+            EXISTS(
+                SELECT 1 FROM collection_follows f
+                WHERE f.collection_id = c.id AND f.user_id = ?
+            ) AS followed
+        FROM curated_collections c
+        LEFT JOIN users u ON u.id = c.owner_user_id
+        WHERE {where}""",
+        (user_id, *parameters),
+    ).fetchone()
+    return row
+
+
+def _replace_items(
+    connection: sqlite3.Connection, collection_id: str, items: Sequence[CollectionItem]
+) -> None:
+    connection.execute(
+        "DELETE FROM curated_collection_items WHERE collection_id = ?", (collection_id,)
+    )
+    for entry in items:
+        insert_collection_item(connection, collection_id, entry)
 
 
 def _resolve(connection: sqlite3.Connection, person_id: str) -> Person | None:

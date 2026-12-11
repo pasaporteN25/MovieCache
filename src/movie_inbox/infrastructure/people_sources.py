@@ -8,7 +8,7 @@ and a TMDb 404 becomes "not found" rather than an outage.
 from __future__ import annotations
 
 from collections.abc import Callable
-from typing import TypeVar
+from typing import Any, TypeVar
 from urllib.error import HTTPError
 
 from movie_inbox.application.people_repository import PeopleSourceError
@@ -16,6 +16,7 @@ from movie_inbox.domain.people import PersonCandidate
 from movie_inbox.external.tmdb import TmdbAdapter
 from movie_inbox.external.tmdb_people import TmdbPeopleClient
 from movie_inbox.external.wikidata_people import (
+    fetch_wikidata_filmography,
     fetch_wikidata_ids_for_tmdb_person,
     fetch_wikidata_person,
     search_wikidata_people,
@@ -41,6 +42,9 @@ class WikidataPeopleGateway:
     def wikidata_ids_for_tmdb_person(self, tmdb_person_id: str) -> list[str]:
         return _guarded("Wikidata", lambda: fetch_wikidata_ids_for_tmdb_person(tmdb_person_id))
 
+    def filmography(self, wikidata_id: str, role: str) -> list[dict[str, Any]]:
+        return _guarded("Wikidata", lambda: fetch_wikidata_filmography(wikidata_id, role))
+
 
 class TmdbPeopleGateway:
     def __init__(self, adapter: TmdbAdapter) -> None:
@@ -59,3 +63,6 @@ class TmdbPeopleGateway:
             raise PeopleSourceError("TMDb did not answer") from error
         except (OSError, ValueError) as error:
             raise PeopleSourceError("TMDb did not answer") from error
+
+    def filmography(self, tmdb_person_id: str, role: str) -> list[dict[str, Any]]:
+        return _guarded("TMDb", lambda: self.client.filmography(tmdb_person_id, role))

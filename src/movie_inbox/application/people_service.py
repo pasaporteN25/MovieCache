@@ -16,11 +16,16 @@ The rules, in the order the owner set them on 2026-12-10 (Q4):
 
 from __future__ import annotations
 
+import hashlib
+import re
+import unicodedata
+import uuid
 from collections.abc import Callable
 from dataclasses import replace
 from datetime import UTC, datetime
 from typing import Any
 
+from movie_inbox.application.collection_service import collection_summary
 from movie_inbox.application.people_repository import (
     PeopleRepository,
     PeopleSourceError,
@@ -28,6 +33,7 @@ from movie_inbox.application.people_repository import (
     TmdbPeopleSource,
     WikidataPeopleSource,
 )
+from movie_inbox.domain.collections import CuratedCollection
 from movie_inbox.domain.people import (
     PERSON_SEARCH_LIMIT,
     Person,
@@ -39,6 +45,16 @@ from movie_inbox.domain.people import (
     normalize_tmdb_person_id,
     normalize_wikidata_id,
     parse_person_ref,
+    person_collection_description,
+    person_collection_title,
+    person_source_label,
+    person_source_url,
+)
+from movie_inbox.domain.person_filmography import (
+    absorb_items,
+    combine_filmographies,
+    filmography_order,
+    merge_refreshed_filmography,
 )
 
 # Long enough that a person cannot be made to hammer an upstream by pressing a
@@ -60,6 +76,14 @@ class PeopleSourceUnavailable(RuntimeError):
 
 class PersonCaseNotFound(ValueError):
     """No open identity case has that id."""
+
+
+class PersonHasNoWorks(ValueError):
+    """The sources list no work for this person in this role."""
+
+
+class PersonCollectionNotFound(ValueError):
+    """No visible person collection has that id."""
 
 
 class PeopleService:
@@ -173,6 +197,187 @@ class PeopleService:
         if closed is None:
             raise PersonCaseNotFound("Identity case was not found")
         return closed.to_dict()
+
+    def create_collection(self, user_id: str, person_ref: str, role: str) -> dict[str, Any]:
+        """[IP4] The (person, role) collection, created on first request.
+
+        The same person and role always land on the same collection, whoever
+        asks. A collection the owner unpublished comes back published.
+        """
+
+        wanted_role = normalize_person_role(role)
+        person = self.resolve_person(person_ref)
+        for existing in self.repository.person_collections(person.id, user_id):
+            if existing.derived_person_role != wanted_role:
+                continue
+            if existing.visibility != "published":
+                self.repository.republish_person_collection(existing.id)
+                existing = self._require_collection(existing.id, user_id)
+            return {"created": False, "collection": collection_summary(existing)}
+        items, sources = self._filmography(person, wanted_role)
+        if not items:
+            raise PersonHasNoWorks("No work lists this person in that role")
+        now = self._now()
+        merge = merge_refreshed_filmography((), items, now=now)
+        collection = CuratedCollection(
+            id=f"person-{uuid.uuid4().hex}",
+            slug=_person_slug(person, wanted_role),
+            title=person_collection_title(person.name, wanted_role),
+            description=person_collection_description(person.name, wanted_role, sources),
+            owner_user_id="",
+            visibility="published",
+            source_kind="user",
+            source_url=person_source_url(person),
+            source_label=person_source_label(sources),
+            version=1,
+            created_at=now,
+            updated_at=now,
+            items=merge.items,
+            derived_person_id=person.id,
+            derived_person_role=wanted_role,
+        )
+        saved, created = self.repository.create_person_collection(collection)
+        if created:
+            self.repository.mark_refreshed(person.id, now)
+        saved = self._require_collection(saved.id, user_id)
+        return {
+            "created": created,
+            "collection": collection_summary(saved),
+            "filmography": {**merge.summary(), "sources": list(sources)},
+        }
+
+    def refresh_collection(
+        self, user_id: str, collection_id: str, *, force: bool = False
+    ) -> dict[str, Any]:
+        """[IP4] Ask the sources again: identity first, then every role's list.
+
+        All of the person's collections are refreshed together, so the throttle
+        is per person. Any source failing leaves everything as it was -- half a
+        list would read as works the source stopped listing.
+        """
+
+        collection = self._require_collection(collection_id, user_id)
+        person = collection.person
+        if person is None or collection.visibility != "published":
+            raise PersonCollectionNotFound("Person collection was not found")
+        if not force and not self.refresh_due(person):
+            return {
+                "refreshed": False,
+                "reason": "recently_refreshed",
+                "collection": collection_summary(collection),
+            }
+        identity = self.reconcile_identity(person.id)
+        current = self.repository.get_person(str(identity["person"]["id"]))
+        if current is None:
+            raise PersonNotFound("Person was not found")
+        plans = []
+        for owned in self.repository.person_collections(current.id, user_id):
+            items, sources = self._filmography(current, owned.derived_person_role)
+            plans.append(
+                (owned, sources, merge_refreshed_filmography(owned.items, items, now=self._now()))
+            )
+        results = []
+        for owned, sources, merge in plans:
+            saved = self.repository.save_person_collection(
+                owned.id,
+                title=person_collection_title(current.name, owned.derived_person_role),
+                description=person_collection_description(
+                    current.name, owned.derived_person_role, sources
+                ),
+                source_url=person_source_url(current),
+                source_label=person_source_label(sources),
+                items=merge.items,
+                changed=merge.changed,
+            )
+            results.append(
+                {
+                    "collection_id": saved.id,
+                    "role": saved.derived_person_role,
+                    "filmography": {**merge.summary(), "sources": list(sources)},
+                }
+            )
+        refreshed = self._require_collection(collection_id, user_id)
+        return {
+            "refreshed": True,
+            "identity": {"changes": identity["changes"], "cases": identity["cases"]},
+            "collections": results,
+            "collection": collection_summary(refreshed),
+        }
+
+    def drop_missing_items(self, collection_id: str) -> dict[str, Any]:
+        """[IP4] The owner's answer to works a source stopped listing: remove them."""
+
+        collection = self._require_collection(collection_id, "")
+        kept = [entry for entry in collection.items if not entry.upstream_missing_since]
+        removed = len(collection.items) - len(kept)
+        saved = self.repository.save_person_collection(
+            collection.id,
+            title=collection.title,
+            description=collection.description,
+            source_url=collection.source_url,
+            source_label=collection.source_label,
+            items=filmography_order(kept),
+            changed=removed > 0,
+        )
+        return {"removed": removed, "collection": collection_summary(saved)}
+
+    def merge_case(self, case_id: str) -> dict[str, Any]:
+        """[IP3 case] The owner says the two rows are one person: fold them."""
+
+        case = self.repository.get_case(str(case_id or ""))
+        if case is None or case.state != "open":
+            raise PersonCaseNotFound("Identity case was not found")
+        keep = self.repository.get_person(case.person_id)
+        drop = self.repository.get_person(case.other_person_id)
+        if keep is None or drop is None:
+            raise PersonCaseNotFound("A person in this case no longer exists")
+        if keep.id != drop.id:
+            kept = {
+                collection.derived_person_role: collection
+                for collection in self.repository.person_collections(keep.id)
+            }
+            merged = {
+                collection.derived_person_role: absorb_items(
+                    kept[collection.derived_person_role].items, collection.items
+                )
+                for collection in self.repository.person_collections(drop.id)
+                if collection.derived_person_role in kept
+            }
+            self.repository.merge_people(keep.id, drop.id, merged)
+        closed = self.repository.close_case(case.id, "merged")
+        person = self.repository.get_person(keep.id)
+        return {
+            "case": closed.to_dict() if closed else case.to_dict(),
+            "person": person.to_dict() if person else None,
+        }
+
+    def _filmography(
+        self, person: Person, role: str
+    ) -> tuple[list[dict[str, Any]], tuple[str, ...]]:
+        wikidata_items: list[dict[str, Any]] = []
+        tmdb_items: list[dict[str, Any]] = []
+        sources: list[str] = []
+        if person.wikidata_id:
+            try:
+                wikidata_items = self.wikidata.filmography(person.wikidata_id, role)
+            except PeopleSourceError as error:
+                raise PeopleSourceUnavailable("wikidata_unavailable") from error
+            sources.append("wikidata")
+        if person.tmdb_person_id and self.tmdb is not None:
+            try:
+                tmdb_items = self.tmdb.filmography(person.tmdb_person_id, role)
+            except PeopleSourceError as error:
+                raise PeopleSourceUnavailable("tmdb_unavailable") from error
+            sources.append("tmdb")
+        if not sources:
+            raise PeopleSourceUnavailable("tmdb_not_configured")
+        return combine_filmographies(wikidata_items, tmdb_items), tuple(sources)
+
+    def _require_collection(self, collection_id: str, user_id: str) -> CuratedCollection:
+        collection = self.repository.get_person_collection(str(collection_id or ""), user_id)
+        if collection is None:
+            raise PersonCollectionNotFound("Person collection was not found")
+        return collection
 
     def _existing(self, user_id: str, candidate: PersonCandidate) -> dict[str, Any] | None:
         person = self._find(candidate.wikidata_id, candidate.tmdb_person_id)
@@ -431,3 +636,13 @@ def _refreshed(person: Person, record: PersonCandidate) -> Person:
         death_year=record.death_year or person.death_year,
         image_url=record.image_url or person.image_url,
     )
+
+
+def _person_slug(person: Person, role: str) -> str:
+    """Readable and unique without depending on the person id staying put."""
+
+    text = unicodedata.normalize("NFKD", person.name.casefold())
+    text = "".join(character for character in text if not unicodedata.combining(character))
+    base = re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:60] or "persona"
+    digest = hashlib.sha256(person.id.encode("utf-8")).hexdigest()[:8]
+    return f"{base}-{role}-{digest}"

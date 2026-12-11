@@ -59,6 +59,15 @@ class TmdbPeopleClient:
         raw = self.adapter.get(f"/person/{tmdb_id}", {"language": self.adapter.language})
         return tmdb_person_detail(raw)
 
+    def filmography(self, tmdb_person_id: str, role: str) -> list[dict[str, Any]]:
+        tmdb_id = normalize_tmdb_person_id(tmdb_person_id)
+        if not tmdb_id:
+            return []
+        raw = self.adapter.get(
+            f"/person/{tmdb_id}/combined_credits", {"language": self.adapter.language}
+        )
+        return tmdb_person_filmography(raw, role)
+
 
 def tmdb_person_search_result(value: Any) -> PersonCandidate | None:
     if not isinstance(value, Mapping):
@@ -119,3 +128,76 @@ def _profile_url(value: Any) -> str:
 def _year(value: Any) -> str:
     text = str(value or "").strip()
     return text[:4] if re.match(r"^\d{4}", text) else ""
+
+
+# [IP4] Appearances that are not roles: a talk show, the news, reality TV.
+_NOT_A_ROLE_GENRES = {10763, 10764, 10767}
+_DOCUMENTARY_GENRE = 99
+
+
+def tmdb_person_filmography(raw: Mapping[str, Any], role: str) -> list[dict[str, Any]]:
+    """Collection items from `/person/{id}/combined_credits`, one per work."""
+
+    if role == "director":
+        rows = [
+            row
+            for row in object_list(raw.get("crew"))
+            if isinstance(row, Mapping) and str(row.get("job") or "") == "Director"
+        ]
+    elif role == "cast":
+        rows = [
+            row
+            for row in object_list(raw.get("cast"))
+            if isinstance(row, Mapping)
+            and not _NOT_A_ROLE_GENRES & {int(value) for value in _genre_ids(row)}
+        ]
+    else:
+        return []
+    items: dict[str, dict[str, Any]] = {}
+    for row in rows:
+        media_type = str(row.get("media_type") or "")
+        if media_type not in {"movie", "tv"}:
+            continue
+        tmdb_id = normalize_tmdb_person_id(row.get("id"))
+        title_field, original_field, date_field = (
+            ("title", "original_title", "release_date")
+            if media_type == "movie"
+            else ("name", "original_name", "first_air_date")
+        )
+        title = clean_text(str(row.get(title_field) or ""))
+        if not tmdb_id or not title:
+            continue
+        key = f"tmdb:{media_type}:{tmdb_id}"
+        if key in items:
+            continue
+        url = f"https://www.themoviedb.org/{media_type}/{tmdb_id}"
+        kind = "pelicula" if media_type == "movie" else "serie"
+        if _DOCUMENTARY_GENRE in _genre_ids(row):
+            kind = "documental"
+        poster = str(row.get("poster_path") or "").strip()
+        items[key] = {
+            "id": key,
+            "source": "tmdb",
+            "url": url,
+            "tmdb_url": url,
+            "tmdb_id": tmdb_id,
+            "title": title,
+            "original_title": clean_text(str(row.get(original_field) or "")),
+            "year": _year(row.get(date_field)),
+            "kind": kind,
+            "description": clean_text(str(row.get("overview") or "")),
+            "page_image": f"{TMDB_IMAGE_BASE_URL}/w500{poster}"
+            if re.fullmatch(r"/[A-Za-z0-9._-]+", poster)
+            else "",
+        }
+    return list(items.values())
+
+
+def _genre_ids(row: Mapping[str, Any]) -> list[int]:
+    values: list[int] = []
+    for value in object_list(row.get("genre_ids")):
+        try:
+            values.append(int(value))
+        except (TypeError, ValueError):
+            continue
+    return values
