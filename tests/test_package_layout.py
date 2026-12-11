@@ -84,10 +84,15 @@ class PackageLayoutTests(unittest.TestCase):
         self.assertIsNotNone(static_asset("style.css"))
         self.assertIsNotNone(static_asset("app.js"))
         self.assertIsNotNone(static_asset("css/tokens.css"))
-        self.assertIsNotNone(static_asset("css/home-plaques.css"))
-        self.assertIsNotNone(static_asset("css/home-furniture-continuity.css"))
-        self.assertIsNotNone(static_asset("css/home-console.css"))
-        self.assertIsNotNone(static_asset("css/home-acceptance.css"))
+        for retired in (
+            "home.css",
+            "home-console.css",
+            "home-acceptance.css",
+            "home-plaques.css",
+            "home-furniture-continuity.css",
+        ):
+            with self.subTest(retired=retired):
+                self.assertIsNone(static_asset(f"css/{retired}"))
         self.assertIsNotNone(static_asset("css/home-material.css"))
         self.assertIsNotNone(static_asset("css/home-inset.css"))
         for filename in (

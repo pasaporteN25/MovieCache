@@ -165,3 +165,14 @@ Este archivo reemplaza los estilos de carcasa/posición porcentual antiguos; no 
   #homeView .home-shelf-categories { margin-top: 12px; }
   #homeView .home-furniture { --home-spine-height: 348px; margin-top: 6px; }
 }
+
+/* Decisión del owner 2026-12-10: en escritorios bajos entra un VHS completo. */
+@media (min-width: 1024px) and (max-height: 999px) {
+  #homeView .spotlight-layout { --home-poster-width: clamp(160px, calc(33.333vh - 106.664px), 226px); }
+  #homeView .home-search-slot { gap: 8px; }
+  #homeView .home-section-panel { gap: 3px; padding: 8px 12px; }
+  #homeView .home-section-panel-actions { margin-top: 2px; }
+  #homeView .home-furniture { --home-spine-height: clamp(240px, calc(33.333vh - 26.664px), 306px); }
+}
+#homeView .home-empty-state { padding: 12px 24px; margin-block: 8px; background: transparent; }
+#homeView .home-empty-actions button { min-width: 0; min-height: 44px; background: transparent; border: 1px solid #977e50; box-shadow: none; font-size: 14px; }

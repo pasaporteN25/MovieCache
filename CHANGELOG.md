@@ -7,7 +7,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 - Inicio muestra antes la videoteca en el celular y ubica el póster por encima de las
   acciones de la sección seleccionada. Los resultados externos sin portada muestran
   una placa con la inicial del título y el botón «Reintentar» se alinea con el aviso
-  de error. [MW1.2]
+  de error. En escritorio bajo se ve un lomo completo; con el catálogo vacío, el
+  buscador da la bienvenida y ofrece importar una lista o explorar Club. [MW1.2]
 
 - Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
 

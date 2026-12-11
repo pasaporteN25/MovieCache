@@ -595,9 +595,10 @@ class BrowserInterfaceTests(unittest.TestCase):
         self._open_and_wait_for_catalog(page)
 
         self.assertTrue(page.locator(".spotlight-stage.is-empty").is_visible())
-        self.assertIn(
-            "la pantalla espera una obra disponible",
-            page.locator(".spotlight-stage.is-empty").inner_text().casefold(),
+        self.assertEqual(page.locator("#homeConsultation").inner_text().strip(), "")
+        self.assertEqual(
+            page.locator("#homeSearchSlot label").inner_text(),
+            "Buscá la primera película que querés recordar",
         )
         self.assertEqual(page.locator("[data-playlist-entry]").count(), 0)
         self.assertTrue(page.locator("#homeEmpty").is_visible())
@@ -885,7 +886,7 @@ class BrowserInterfaceTests(unittest.TestCase):
         )
         self._open_and_wait_for_catalog(page)
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
-        for width, height in ((1280, 720), (1440, 900), (1920, 1080)):
+        for width, height in ((1280, 1280), (1440, 1280), (1920, 1280)):
             page.set_viewport_size({"width": width, "height": height})
             metrics = page.evaluate(probe)
             # IP3: sin tabla de programación ni consola; buscador a la izquierda, un único
@@ -949,6 +950,27 @@ class BrowserInterfaceTests(unittest.TestCase):
             "=== 'Tu selección'"
         )
         self.assertEqual(page.locator(".spotlight-selector").count(), 1)
+
+    def test_home_low_desktop_fits_spine_and_tall_desktop_preserves_geometry(self) -> None:
+        page = self.page
+        self._open_and_wait_for_catalog(page)
+        probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
+        for width, height in ((1280, 800), (1440, 900), (1920, 950), (1920, 1280)):
+            with self.subTest(width=width, height=height):
+                page.set_viewport_size({"width": width, "height": height})
+                spine = page.locator(".home-shelf-tape").first.bounding_box()
+                self.assertIsNotNone(spine)
+                self.assertAlmostEqual(page.evaluate(probe)["contactGap"], 2, delta=1)
+                if height < 1000:
+                    self.assertGreaterEqual(spine["y"], 0)
+                    self.assertLessEqual(spine["y"] + spine["height"], height)
+                else:
+                    poster_width = page.locator(".spotlight-layout").evaluate(
+                        "element => parseFloat("
+                        "getComputedStyle(element).gridTemplateColumns.split(' ').pop())"
+                    )
+                    self.assertAlmostEqual(poster_width, 1920 * 0.163, delta=1)
+                    self.assertAlmostEqual(spine["height"], 348, delta=1)
 
     def test_home_typography_is_local_scoped_and_works_with_csp(self) -> None:
         # Fresh context: exercise the real CSP, not the shared bypass used by other tests.
@@ -1077,7 +1099,7 @@ class BrowserInterfaceTests(unittest.TestCase):
         )
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
         for width in (1280, 1440, 1920, 390, 320):
-            page.set_viewport_size({"width": width, "height": 900})
+            page.set_viewport_size({"width": width, "height": 1280})
             metrics = page.evaluate(probe)
             self.assertLessEqual(metrics["overflow"], 1, metrics)
             # Desktop gives the space of the retired Videoteca row to the spines.
@@ -1277,11 +1299,8 @@ class BrowserInterfaceTests(unittest.TestCase):
             sections: document.querySelector('#homeSections')?.getBoundingClientRect().height || 0
         })"""
         viewport_metrics = page.evaluate(home_metrics)
-        # DESIGN.md (U4.2c) replaced U2-R.6's "viewport + 320" budget. Desde IP3 el mostrador
-        # ya no reserva alto fijo: lo fija el póster (248 px de ancho a 1280 => 395 px de
-        # alto) más el marco de la abertura, y Home no se comprime para entrar en 720 px.
+        # Decisión del owner 2026-12-10: el mostrador se compacta en escritorios bajos.
         self.assertGreater(viewport_metrics["page"], viewport_metrics["viewport"])
-        self.assertGreaterEqual(viewport_metrics["spotlight"], 395, viewport_metrics)
         blocks = sum(
             viewport_metrics[name] for name in ("header", "spotlight", "categories", "sections")
         )
@@ -1291,9 +1310,9 @@ class BrowserInterfaceTests(unittest.TestCase):
         page.set_viewport_size({"width": 1280, "height": 1000})
         page.wait_for_timeout(150)
         taller_metrics = page.evaluate(home_metrics)
-        self.assertGreaterEqual(
+        self.assertLessEqual(
             viewport_metrics["spotlight"],
-            taller_metrics["spotlight"] - 1,
+            taller_metrics["spotlight"] + 1,
             (viewport_metrics, taller_metrics),
         )
 
@@ -1887,7 +1906,7 @@ class BrowserInterfaceTests(unittest.TestCase):
             "document.querySelector('#homeSectionPanel').dataset.source === 'shelf'"
         )
         probe = Path(__file__).with_name("home_visual_metrics.js").read_text(encoding="utf-8")
-        for width, height in ((1280, 720), (1440, 900), (1920, 1080)):
+        for width, height in ((1280, 1280), (1440, 1280), (1920, 1280)):
             with self.subTest(viewport=(width, height)):
                 page.set_viewport_size({"width": width, "height": height})
                 metrics = page.evaluate(probe)

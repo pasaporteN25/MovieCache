@@ -1,6 +1,6 @@
 /* Buscador de Inicio (IP1/IP2). Usa los tokens globales; sin scroll lateral a 320 px. */
 .hs-root { position: relative; display: grid; gap: 8px; min-width: 0; max-width: 100%; font-family: var(--font-body); color: var(--text-primary); }
-.hs-label { font-family: var(--font-label); font-size: 0.8rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-field-label); overflow-wrap: anywhere; }
+.hs-label { font-family: var(--font-label); font-size: 0.8rem; letter-spacing: 0.08em; color: var(--text-field-label); overflow-wrap: anywhere; }
 .hs-input { width: 100%; box-sizing: border-box; min-height: 48px; padding: 10px 14px; font: inherit; font-size: 1.1rem; color: var(--text-primary);
   background: var(--surface-control); border: 2px solid var(--control-border); border-radius: var(--radius-control); }
 .hs-input::placeholder { color: var(--text-placeholder); }

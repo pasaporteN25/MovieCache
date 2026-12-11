@@ -122,7 +122,7 @@ test('invalid or removed selection and empty daily list do not produce stale det
   api.renderEditorialHero();
   assert.equal(api.getHomePlaybackState().selectedEntryKey,'');
   assert.doesNotMatch(fields.spotlightStage.innerHTML,/data-click="edit-home-shelf-entry"/);
-  assert.match(fields.spotlightStage.innerHTML,/home-desk-note/);
+  assert.equal(fields.spotlightStage.innerHTML,'');
 });
 
 test('keyboard handles fallback entry keys on the shelf',async()=>{
@@ -631,7 +631,7 @@ test('IP2 en Inicio focusHomeSearch no navega',async()=>{
 test('IP2 catálogo vacío: el buscador reemplaza el llamado principal y quedan Importar y Club',async()=>{
   const html=await readFile(new URL('../../src/movie_inbox/web/static/index.home.html',import.meta.url),'utf8');
   const empty=html.slice(html.indexOf('id="homeEmpty"'));
-  assert.doesNotMatch(empty,/home-empty-catalog/);
+  assert.doesNotMatch(empty,/home-empty-catalog|Prepará tu primera cartelera/);
   assert.match(empty,/data-click="home-empty-import"/);
   assert.match(empty,/data-click="home-empty-club"/);
 });

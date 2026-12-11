@@ -320,6 +320,10 @@ import { mountHomeSearch } from "./home-search.js";
         renderHomeSectionPanel();
         fields.spotlightStage.querySelector?.(".spotlight-layout")?.classList.remove("home-loading-hero");
         if (!selectedEntry?.item) {
+          if (!editorialHome.sections.some((section) => section.items?.length)) {
+            host.innerHTML = "";
+            return;
+          }
           host.innerHTML = `<div class="home-desk-note">
             <strong>La pantalla espera una obra disponible</strong>
             <span>Vinculá un archivo o declará una obra disponible para que Inicio te sugiera qué ver.</span>

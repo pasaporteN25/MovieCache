@@ -38,7 +38,8 @@
     spineWidth: spine?.width,
     spineHeight: spine?.height,
     spineTransform: spine ? style('.home-shelf-tape').transform : null,
-    contactGap: !narrow && spine && well ? well.top + Number.parseFloat(style('#homeFurniture').getPropertyValue('--home-spine-height')) + 78 - spine.bottom : null,
+    // Decisión del owner 2026-12-10: el lomo puede achicarse según el viewport.
+    contactGap: !narrow && spine && well ? well.top + spine.height + 78 - spine.bottom : null,
     plateGap: plate && spine ? spine.top - plate.bottom : null,
     plateHeight: plate?.height,
     focus: document.activeElement?.getAttribute('data-home-focus') || document.activeElement?.className,
