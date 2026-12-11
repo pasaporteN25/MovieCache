@@ -192,13 +192,17 @@ del owner y se integró en `e179d6b` con el efecto B. La galería/corrección co
 U7 y el sonido opcional U9 siguen pendientes; ver
 [`design/u7-u9-plan-2026-09-26.md`](design/u7-u9-plan-2026-09-26.md).
 
-### v0.11.0 — en desarrollo
+### v0.11.0 — cerrada 2026-12-11
 
-Primer frente [U12]: búsqueda externa como mesa de consulta del videoclub, con filas
-compactas unificadas por relevancia y revisión de posibles duplicados dentro de la búsqueda.
-Conserva el matching y el comparador detallado. Dirección, tareas y estados:
-[brief U12 actualizado](briefs/search-unified-v2.md). La versión sigue abierta para los demás
-componentes que se decidan rediseñar; todavía no tiene gate de cierre.
+Abierta en `release/0.11.0`; el trabajo se integró en `feature/turban` (PR #6) y la versión
+entró en `master` con el PR #4. Quedaron integrados la mesa de búsqueda [U12], Inicio como
+mostrador de búsqueda [IP1/IP2], personas [IP3–IP6], temas de FilmAffinity [IP7/IP8], la
+auditoría y los arreglos móviles con el mundo VHS en todas las superficies [MW1.1–MW1.5],
+Curaduría [X12 C], claves de API [X13], `tls init` [X14], el traspaso de sesión para el
+cliente Android [S1], la revisión de dificultad de Charadas y el sonido opcional [U9].
+La aceptación se hizo automatizada sobre datos descartables, incluida la migración real
+desde la 0.10.0. Los pendientes (mejora visual de personas, muestras de sonido, idioma por
+copia, Android híbrido H1 y defectos menores) quedan para la 0.12.0 en `tareas.md`.
 
 ### Próximos incrementos propuestos
 

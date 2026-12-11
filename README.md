@@ -45,11 +45,25 @@ nada y no es un servidor de medios.** No compite con Plex, Jellyfin ni con Radar
 
 ## Estado del proyecto
 
-La versión estable es **v0.10.0**. Es una aplicación web multiusuario para una instancia
+La versión estable es **v0.11.0**. Es una aplicación web multiusuario para una instancia
 personal o familiar: cada cuenta tiene su catálogo, mientras que el inventario físico y las
 bibliotecas administradas pertenecen al servidor.
 
 El historial completo de versiones está en [CHANGELOG.md](CHANGELOG.md) y no se repite acá.
+
+### Novedades de la 0.11.0
+
+- Inicio es un mostrador de búsqueda: obras, personas (directores y reparto, por Wikidata o
+  TMDb) y temas de FilmAffinity, que se pueden previsualizar e importar como colección privada.
+- Club, Bandeja y Administración pasan al mundo VHS de Inicio y Colección, y todas las
+  pantallas se revisaron y ajustaron para el celular.
+- Curaduría busca referencias, trae anime vía Jikan, relaciona obras (partes, temporadas,
+  cortes) y une CD1/CD2 o copias de una misma obra conservando los archivos.
+- Charadas suma la revisión de dificultad; la biblioteca, un sonido opcional apagado por defecto.
+- Administración guarda las claves de API (TMDb) fuera de la base y `movie-inbox tls init`
+  emite el certificado HTTPS para la red de casa. El teléfono puede pasar su sesión a la web.
+- **Antes de actualizar, hacé un backup**: `instance.db`, `movie-inbox.db` y el JSON
+  cambian de formato y la 0.10.0 no los abre después (ver [CHANGELOG.md](CHANGELOG.md)).
 
 ### Novedades de la 0.10.0
 

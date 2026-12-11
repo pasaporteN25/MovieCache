@@ -4,14 +4,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ## [Sin publicar]
 
-- La contratapa VHS muestra un cierre visible y accesible para todos los punteros.
-- Inicio muestra antes la videoteca en el celular y ubica el póster por encima de las
-  acciones de la sección seleccionada. Los resultados externos sin portada muestran
-  una placa con la inicial del título y el botón «Reintentar» se alinea con el aviso
-  de error. En escritorio bajo se ve un lomo completo; con el catálogo vacío, el
-  buscador da la bienvenida y ofrece importar una lista o explorar Club. [MW1.2]
-
-- Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
+## [0.11.0] - 2026-12-11
 
 ### Antes de actualizar
 
@@ -195,8 +188,16 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   se hubiera dejado de seguir; encendida, se comporta como cualquier colección seguida.
   En el detalle de una colección de tema, el owner tiene «Incluir en Charadas y en el
   teléfono» / «Quitar de Charadas y del teléfono» junto a «Publicar en el Club».
+- Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
 
 ### Cambiado
+
+- La contratapa VHS muestra un cierre visible y accesible para todos los punteros.
+- Inicio muestra antes la videoteca en el celular y ubica el póster por encima de las
+  acciones de la sección seleccionada. Los resultados externos sin portada muestran
+  una placa con la inicial del título y el botón «Reintentar» se alinea con el aviso
+  de error. En escritorio bajo se ve un lomo completo; con el catálogo vacío, el
+  buscador da la bienvenida y ofrece importar una lista o explorar Club. [MW1.2]
 
 - Cargar el catálogo, detectar duplicados, comprobar si una obra ya está y buscar son
   más rápidos: el dominio recuerda el resultado de normalizar títulos y enlaces
@@ -227,24 +228,6 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   1 al 9 se elige directo y Supr lo quita. La contratapa y «Mi registro» lo muestran con
   estrellas chicas y la fecha escrita completa. Se guarda igual que antes: `YYYY-MM-DD`
   y un entero de 0 a 10.
-
-### Corregido
-
-- En móvil y al ampliar la página, la cabecera se desplaza con el contenido, el menú
-  de cuenta se puede recorrer y la barra inferior deja espacio al foco. Administración
-  se ajusta a pantallas angostas y el Club muestra antes sus colecciones. La contratapa
-  tiene texto más legible, el editor amplía los blancos de puntaje y señala las pestañas
-  desplazables, y el acceso distingue mejor la marca de los formularios. [MW1.3]
-- La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
-  un error al abrir una obra desde la revisión de coincidencias de búsqueda.
-- La caja de búsqueda de Colección deja pasar una consulta de una sola letra [B2.1]: `M`,
-  `Z` o `9` encuentran la película de ese título en tu colección, como ya lo hacían la API
-  y la CLI. Con una letra no se consultan las fuentes externas (siguen desde 2 caracteres,
-  y el estado lo dice); buscar una referencia externa para una ficha también las sigue
-  pidiendo.
-
-### Cambiado
-
 - El id con el que la API de dispositivos (`/api/v1/`) nombra cada obra ya no depende de
   la posición de su fuente en la cuenta, sino de un id propio de esa fuente que se guarda
   en `instance.db` [X11]. Agregar, quitar, reordenar o mover un archivo de catálogo ya no
@@ -275,6 +258,21 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   de cada candidata; abrir una ficha guardada ya no lleva a la fuente externa.
   Seguir buscando conserva los resultados y agregar una obra distinta requiere una
   confirmación explícita.
+
+### Corregido
+
+- En móvil y al ampliar la página, la cabecera se desplaza con el contenido, el menú
+  de cuenta se puede recorrer y la barra inferior deja espacio al foco. Administración
+  se ajusta a pantallas angostas y el Club muestra antes sus colecciones. La contratapa
+  tiene texto más legible, el editor amplía los blancos de puntaje y señala las pestañas
+  desplazables, y el acceso distingue mejor la marca de los formularios. [MW1.3]
+- La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
+  un error al abrir una obra desde la revisión de coincidencias de búsqueda.
+- La caja de búsqueda de Colección deja pasar una consulta de una sola letra [B2.1]: `M`,
+  `Z` o `9` encuentran la película de ese título en tu colección, como ya lo hacían la API
+  y la CLI. Con una letra no se consultan las fuentes externas (siguen desde 2 caracteres,
+  y el estado lo dice); buscar una referencia externa para una ficha también las sigue
+  pidiendo.
 
 ## [0.10.0] - 2026-09-29
 

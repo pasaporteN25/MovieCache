@@ -27,13 +27,13 @@ foto diagnostica, no un criterio estable entre versiones de herramientas.
 
 ## Resumen operativo
 
-**Corte vigente, 2026-12-11: la 0.11.0 está a punto de cerrarse; la próxima versión
-abierta será la 0.12.0.** Las tandas de revisión del 2026-12-10/11 quedaron integradas
+**Corte vigente, 2026-12-11: la 0.11.0 está cerrada; la próxima versión abierta será la
+0.12.0.** Las tandas de revisión del 2026-12-10/11 quedaron integradas
 en `feature/turban` (PRs #7–#26; #19 y #21 se cerraron como integrados por merge directo)
 y registradas en `Hecho`, en «Tandas de revisión 2026-12-10/11». La aceptación
 automatizada de la candidata no encontró bloqueantes funcionales; el único bloqueante
-documental se arregló en `bc4e96f`. Para etiquetar la 0.11.0 faltan el commit de cierre
-(`0.11.0.dev0` → `0.11.0`), el merge de los PRs #6 y #4 y el tag. Todo lo nuevo que se
+documental se arregló en `bc4e96f`. La versión se cerró con el commit de cierre, el merge
+de los PRs #6 y #4 y el tag `v0.11.0`. Todo lo nuevo que se
 abra desde acá va a la 0.12.0: lo anotado para ella está en `Backlog`, en sus frentes,
 marcado «para la 0.12.0».
 
