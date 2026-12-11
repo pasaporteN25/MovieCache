@@ -10,7 +10,7 @@ else
   PYTHON=python
 fi
 
-"$PYTHON" -m pip install -e ".[test,dev]"
+"$PYTHON" -m pip install -e ".[test,dev,tls]"
 "$PYTHON" -m ruff check src scripts tests
 "$PYTHON" -m ruff format --check src scripts tests
 "$PYTHON" -m mypy src/movie_inbox tests
