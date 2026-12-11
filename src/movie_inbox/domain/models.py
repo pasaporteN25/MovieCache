@@ -218,6 +218,8 @@ class CatalogItem(ModelMapping):
             return {
                 str(reference): {
                     "status": str(row.get("status") or ""),
+                    # [X12 C5] only a "related" decision carries one.
+                    **({"relation": str(row.get("relation"))} if row.get("relation") else {}),
                     "updated_at": str(row.get("updated_at") or ""),
                 }
                 for reference, row in value.items()

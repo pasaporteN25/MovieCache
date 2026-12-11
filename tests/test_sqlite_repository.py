@@ -18,7 +18,11 @@ from movie_inbox.domain.models import CatalogItem
 from movie_inbox.infrastructure.json_repository import JsonCatalogRepository
 from movie_inbox.infrastructure.repositories import open_catalog_repository
 from movie_inbox.infrastructure.schema import SCHEMA_VERSION
-from movie_inbox.infrastructure.sqlite_repository import SCHEMA_V1, SqliteCatalogRepository
+from movie_inbox.infrastructure.sqlite_repository import (
+    DATABASE_SCHEMA_VERSION,
+    SCHEMA_V1,
+    SqliteCatalogRepository,
+)
 
 
 def sample_item(item_id: str = "heat-1995") -> CatalogItem:
@@ -120,7 +124,7 @@ class SqliteRepositoryTests(unittest.TestCase):
                 connection.commit()
 
             repository = SqliteCatalogRepository(path, normalize_item)
-            self.assertEqual(repository.database_version(), 6)
+            self.assertEqual(repository.database_version(), DATABASE_SCHEMA_VERSION)
             with closing(sqlite3.connect(path)) as connection:
                 columns = {row[1] for row in connection.execute("PRAGMA table_info(catalog_items)")}
                 tables = {
@@ -201,7 +205,7 @@ class SqliteRepositoryTests(unittest.TestCase):
                 }
                 <= tables
             )
-            self.assertEqual(repository.database_version(), 6)
+            self.assertEqual(repository.database_version(), DATABASE_SCHEMA_VERSION)
 
             with closing(sqlite3.connect(path)) as connection:
                 mal_row = connection.execute(

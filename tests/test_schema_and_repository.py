@@ -63,7 +63,7 @@ class SchemaAndRepositoryTests(unittest.TestCase):
 
     def test_future_and_malformed_catalogs_are_rejected(self) -> None:
         with self.assertRaises(UnsupportedCatalogVersion):
-            extract_catalog_items({"schema_version": 11, "items": []})
+            extract_catalog_items({"schema_version": SCHEMA_VERSION + 1, "items": []})
         with self.assertRaises(CatalogSchemaError):
             extract_catalog_items({"schema_version": 8, "items": "not-an-array"})
         with self.assertRaises(CatalogSchemaError):
@@ -107,9 +107,13 @@ class SchemaAndRepositoryTests(unittest.TestCase):
             self.assertEqual(loaded[0].title, "Heat")
             self.assertEqual(loaded[0].duration_minutes, 172)
             self.assertEqual(loaded[0].countries, ["Estados Unidos"])
-            self.assertEqual(json.loads(path.read_text(encoding="utf-8"))["schema_version"], 10)
+            self.assertEqual(
+                json.loads(path.read_text(encoding="utf-8"))["schema_version"], SCHEMA_VERSION
+            )
 
-            path.write_text('{"schema_version": 11, "items": []}', encoding="utf-8")
+            path.write_text(
+                json.dumps({"schema_version": SCHEMA_VERSION + 1, "items": []}), encoding="utf-8"
+            )
             with self.assertRaises(CatalogFormatError):
                 repository.read()
 

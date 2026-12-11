@@ -105,7 +105,8 @@ El esquema separa:
   géneros, directores, guionistas y reparto.
 - `local_files`: archivos fisicos y estado de disponibilidad.
 - `metadata_provenance`, `locked_fields` y `tags`: curacion personal.
-- `duplicate_decisions`: decisiones persistentes sobre pares que se pospusieron o no son duplicados.
+- `duplicate_decisions`: decisiones persistentes sobre pares que se pospusieron, no son
+  duplicados o son obras distintas relacionadas (`related`, con `relation`).
 - `seasons` y `episodes`: estructura reservada para una futura fase de series.
 
 La migracion v2 suma `backdrop_image` y `tmdb_id`: permite guardar arte horizontal para el reel y una identidad estable para futuros proveedores de imagenes, sin obligar a configurar una API externa para usar el catalogo.
@@ -117,6 +118,13 @@ La migración v4 agrega fechas de estreno con precisión y procedencia. La v5 su
 reutilizan `metadata_values`, por lo que no requieren tablas específicas. El contrato
 JSON portable correspondiente es v7 y migra catálogos v6 con duración desconocida y
 listas vacías.
+
+La migración v7 [X12.C5] reconstruye `duplicate_decisions` para admitir el estado
+`related` con una columna `relation` (`parts`, `seasons` o `cuts`); una restricción
+exige la relación para `related` y la prohíbe en los demás estados. Las decisiones
+existentes se copian sin cambios. El contrato JSON portable correspondiente es v11, que
+migra catálogos v10 sin tocar nada: sus decisiones siguen siendo `deferred` o
+`not_duplicate`. Una base v7 o un JSON v11 no se abren con versiones anteriores.
 
 Temporadas y episodios todavia no se importan desde JSON ni aparecen en el CRUD. Las actualizaciones de una obra preservan esas filas para que el esquema pueda evolucionar sin perderlas.
 

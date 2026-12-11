@@ -19,10 +19,18 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
 
       export let mergeRequestSequence = 0;
 
-      export async function openInternalMergeComparator(entry) {
+      // [X12 C5-bis] In "parts" mode: the part number chosen for each member
+      // (its ref, or "left"/"right" for a pair), 1..N.
+      export let mergePartChoices = {};
+
+      // `mode`: "" (a plain merge), "copies" -- the same merge, worded as copies
+      // of one work that keeps every file -- or "parts" -- the same reviewed
+      // merge, which also numbers each entry's file as part 1, 2... of one copy.
+      export async function openInternalMergeComparator(entry, { mode = "" } = {}) {
         if (Array.isArray(entry?.members) && entry.members.length >= 2) {
           await openMergeComparator({
             type: "internal-group",
+            mode,
             members: entry.members.map((member) => ({
               ref: member.ref,
               id: member.id,
@@ -34,6 +42,7 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
         if (!entry?.primary || !entry?.secondary) return;
         await openMergeComparator({
           type: "internal",
+          mode,
           left: {
             id: entry.primary.id,
             source_file: entry.primary.source_file
@@ -67,6 +76,7 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
         mergeContext = context;
         mergeReview = null;
         mergeChoices = {};
+        mergePartChoices = {};
         mergeSubmitting = false;
         fields.mergeShowAllFields.checked = false;
         fields.mergeComparatorFeedback.textContent = "";
@@ -134,6 +144,11 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
               .filter((field) => field.default_choice)
               .map((field) => [field.key, field.default_choice])
           );
+          // A survivor change re-reads the comparison: the order already chosen stays.
+          if (mergeContext.mode === "parts" && !Object.keys(mergePartChoices).length) {
+            const order = payload.file_join?.parts ? asList(payload.file_join.order) : [];
+            mergePartChoices = Object.fromEntries(order.map((reference, index) => [reference, index + 1]));
+          }
           renderMergeComparator();
         } catch (error) {
           if (requestId !== mergeRequestSequence || mergeContext !== requestContext) return;
@@ -189,10 +204,13 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
           renderPairMergeHeader();
         }
 
+        if (mergeContext?.mode === "parts") renderPartsMergeHeader();
+        if (mergeContext?.mode === "copies") renderCopiesMergeHeader();
+
         const visibleFields = mergeReview.fields.filter((field) => (
           fields.mergeShowAllFields.checked || field.different
         ));
-        fields.mergeComparatorFields.innerHTML = mergeReview.groups
+        fields.mergeComparatorFields.innerHTML = mergePartsSection() + mergeReview.groups
           .map((group) => {
             const rows = visibleFields.filter((field) => field.group === group.key);
             if (!rows.length) return "";
@@ -204,8 +222,90 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
               ${rows.map(mergeFieldRow).join("")}
             </section>`;
           })
-          .join("") || curationEmptyState("Las entradas coinciden", "No hay diferencias para revisar.");
+          .join("") || (mergeContext?.mode === "parts"
+            ? ""
+            : curationEmptyState("Las entradas coinciden", "No hay diferencias para revisar."));
         updateMergeDecisionStatus();
+      }
+
+      // [X12 C5-bis] The members of a "parts" merge, as {key, label, file}.
+      export function mergePartMembers() {
+        const files = asList(mergeReview?.file_join?.files);
+        const fileOf = (key) => files.find((file) => file.ref === key);
+        if (mergeReview?.group) {
+          return (mergeReview.members || []).map((member, index) => ({
+            key: member.ref,
+            label: `Entrada ${index + 1}`,
+            file: fileOf(member.ref)
+          }));
+        }
+        return [
+          { key: "left", label: "Entrada A", file: fileOf("left") },
+          { key: "right", label: "Entrada B", file: fileOf("right") }
+        ];
+      }
+
+      export function renderPartsMergeHeader() {
+        const count = mergePartMembers().length;
+        fields.mergeComparatorSubtitle.textContent = mergeReview.file_join?.parts
+          ? "Unir como partes de la misma obra: queda una sola ficha y cada archivo se numera como parte 1, 2… en el orden que elijas."
+          : "Estas entradas no se pueden unir como partes: cada una tiene que traer un único archivo propio.";
+        fields.confirmReviewedMerge.textContent = `Unir como ${count} partes`;
+      }
+
+      // [X12 C4-A] Copies are not a new kind of data: the merge already keeps
+      // every file and ORs en_catalogo. What changes is saying so up front.
+      export function renderCopiesMergeHeader() {
+        const count = Number(mergeReview.file_join?.file_count || 0);
+        fields.mergeComparatorSubtitle.textContent = mergeReview.file_join?.copies
+          ? `Son copias de la misma obra: queda una sola ficha con los ${count} archivos. Vista o por ver se elige una sola vez para la obra, y «en catálogo» queda en sí si alguna copia lo estaba.`
+          : "Estas entradas no se pueden unir como copias: cada una tiene que traer su propio archivo.";
+        fields.confirmReviewedMerge.textContent = `Unir conservando ${count} archivos`;
+      }
+
+      export function mergePartsSection() {
+        if (mergeContext?.mode !== "parts" || !mergeReview?.file_join?.parts) return "";
+        const members = mergePartMembers();
+        const numbers = members.map((_, index) => index + 1);
+        const rows = members.map((member) => {
+          const chosen = Number(mergePartChoices[member.key] || 0);
+          const detected = member.file?.detected_part ? `el nombre dice parte ${member.file.detected_part}` : "";
+          return `<article class="merge-field-row" data-merge-part="${escapeAttr(member.key)}">
+            <header>
+              <strong>${escapeHtml(member.label)} · ${escapeHtml(member.file?.name || "Archivo")}</strong>
+              <span class="merge-field-signals">${detected ? `<span class="pill muted">${escapeHtml(detected)}</span>` : ""}</span>
+            </header>
+            <div class="merge-field-options ${numbers.length > 3 ? "many" : numbers.length === 3 ? "three" : "two"}">
+              ${numbers.map((number) => `
+                <label class="merge-choice">
+                  <input type="radio" name="merge-part-${escapeAttr(member.key)}"
+                    data-merge-part-choice="${escapeAttr(member.key)}" value="${number}"
+                    ${chosen === number ? "checked" : ""}>
+                  <span class="merge-choice-label">Parte ${number}</span>
+                </label>`).join("")}
+            </div>
+          </article>`;
+        }).join("");
+        return `<section class="merge-field-group" aria-labelledby="merge-group-parts">
+          <header>
+            <h3 id="merge-group-parts">Orden de las partes</h3>
+            <span>${members.length} archivos</span>
+          </header>
+          ${rows}
+        </section>`;
+      }
+
+      // The chosen order, or null while two members share a part number.
+      export function mergePartOrder() {
+        const members = mergePartMembers();
+        const chosen = members.map((member) => Number(mergePartChoices[member.key] || 0));
+        const valid = chosen.every((number) => number >= 1 && number <= members.length)
+          && new Set(chosen).size === members.length;
+        if (!valid) return null;
+        return members
+          .map((member, index) => ({ key: member.key, number: chosen[index] }))
+          .sort((left, right) => left.number - right.number)
+          .map((member) => member.key);
       }
 
       export function renderGroupMergeHeader() {
@@ -423,6 +523,12 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
       }
 
       export function changeMergeChoice(event) {
+        const partInput = event.target.closest("[data-merge-part-choice]");
+        if (partInput && mergeReview) {
+          mergePartChoices[partInput.dataset.mergePartChoice] = Number(partInput.value);
+          updateMergeDecisionStatus();
+          return;
+        }
         const input = event.target.closest("[data-merge-choice]");
         if (!input || !mergeReview) return;
         mergeChoices[input.dataset.mergeChoice] = input.value;
@@ -455,11 +561,19 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
           && !field.allowed.includes(mergeChoices[field.key])
         ));
         const different = mergeReview.different_count || 0;
+        const partsMode = mergeContext?.mode === "parts";
+        const modeBlocked = (partsMode && (!mergeReview.file_join?.parts || !mergePartOrder()))
+          || (mergeContext?.mode === "copies" && !mergeReview.file_join?.copies);
         fields.mergeDecisionStatus.textContent = unresolved.length
           ? `${unresolved.length} ${unresolved.length === 1 ? "decisión pendiente" : "decisiones pendientes"}`
-          : "Resultado listo para combinar";
+          : modeBlocked
+            ? (!partsMode
+                ? "No se pueden unir como copias"
+                : mergeReview.file_join?.parts ? "Cada parte tiene que usarse una sola vez" : "No se pueden unir como partes")
+            : partsMode ? "Resultado listo para unir como partes"
+              : mergeContext?.mode === "copies" ? "Resultado listo para unir las copias" : "Resultado listo para combinar";
         fields.mergeDecisionMeta.textContent = `${different} ${different === 1 ? "diferencia" : "diferencias"} revisadas`;
-        fields.confirmReviewedMerge.disabled = mergeSubmitting || unresolved.length > 0;
+        fields.confirmReviewedMerge.disabled = mergeSubmitting || unresolved.length > 0 || modeBlocked;
       }
 
       export async function submitReviewedMerge() {
@@ -490,6 +604,13 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
               history_mode: curationHistoryMode
             };
           }
+          const partsMerge = mergeContext.mode === "parts";
+          const copiesMerge = mergeContext.mode === "copies";
+          if (partsMerge) {
+            const order = mergePartOrder();
+            if (!order) throw new Error("Elegí una parte distinta para cada archivo.");
+            body.parts = order;
+          }
           if (mergeContext.type === "internal") {
             body.right = mergeContext.right;
           } else if (mergeContext.type === "external") {
@@ -514,7 +635,13 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
           await loadCatalog();
           // [X12 D] Whatever picked these works for merging can let go of them.
           document.dispatchEvent(new CustomEvent("movie-inbox:merged"));
-          setCurationFeedback("Entradas combinadas", "success", payload.operation);
+          setCurationFeedback(
+            partsMerge
+              ? "Entradas unidas como partes de la misma obra"
+              : copiesMerge ? "Copias unidas: la ficha conserva todos los archivos" : "Entradas combinadas",
+            "success",
+            payload.operation
+          );
           if (externalMerge) {
             setSelectedExistingIdForSearch(null);
             fields.manualSearchStatus.textContent = "Combinación guardada. Deshacer está disponible en Bandeja > Actividad.";
@@ -538,6 +665,7 @@ import { curationEmptyState, curationHistoryMode, curationThumb, duplicateSignal
         mergeReview = null;
         mergeContext = null;
         mergeChoices = {};
+        mergePartChoices = {};
         fields.mergeComparatorFeedback.textContent = "";
       }
 

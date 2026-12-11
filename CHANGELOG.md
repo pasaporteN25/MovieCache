@@ -16,11 +16,17 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 ### Antes de actualizar
 
 - **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
-  cambian de formato.
+  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos también cambian (ver abajo).
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
+- **Los catálogos también cambian de formato [X12.C5]: hacé backup también de ellos.**
+  `movie-inbox.db` pasa del esquema v6 al v7 al abrirse y las exportaciones JSON pasan
+  de v10 a v11; la 0.10.0 no abre ninguno de los dos después. Las decisiones de
+  Curaduría existentes se conservan tal cual. Antes de actualizar, sacá un backup
+  completo de la instancia (`movie-inbox backup create`, o `scripts/docker-backup.sh`
+  en Docker): cubre `instance.db` y `movie-inbox.db`. Para volver a la 0.10.0 hay que
+  restaurar ese backup.
 
 ### Agregado
 
@@ -74,6 +80,42 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   cooldown de FilmAffinity que usa la búsqueda. Si la página cambió de formato, fue
   redirigida o es un desafío, responde un error con nombre en lugar de una lista vacía.
   El nombre del tema nunca entra al matching.
+- Curaduría puede buscar una referencia externa sin salir del caso [X12.C3]:
+  `POST /api/curation/reference` busca en las fuentes externas por el título y año del
+  caso (o por lo que se escriba) y dice, para cada resultado y cada ficha del caso, si es
+  la misma obra, quizás, otra obra o nada, con la misma regla de identidad del resto de
+  la app. Es sólo evidencia: no escribe, no decide y no une nada; aplicar una referencia
+  sigue pasando por el comparador. Por ahora es contrato de servidor: la pantalla llega
+  con el frente visual.
+- El anime va directo a Jikan en esa búsqueda [X12.C6]: si todas las fichas del caso son
+  anime (por su tipo o porque ya tienen id de MyAnimeList) se consulta sólo Jikan, y las
+  demás fuentes únicamente si Jikan no devuelve nada; si el caso mezcla anime con una
+  película o serie, Jikan va primero y después el resto. Elegir una fuente a mano sigue
+  mandando.
+- Curaduría puede relacionar fichas distintas en vez de unirlas [X12.C5]: partes
+  (Vol. 1 y Vol. 2), temporadas o cortes/versiones. `POST /api/curation/duplicate` acepta
+  `status: "related"` con `relation: "parts" | "seasons" | "cuts"`. Cada ficha queda
+  exactamente como estaba —campos, `en_catalogo`, estado vista/por ver, archivos y
+  campos bloqueados—, el caso sale de la cola, «Resolver duplicados claros» nunca las
+  une y la decisión se deshace desde el historial. `/api/curation` las lista en
+  `relations` y las cuenta en `counts.related`.
+- Curaduría también puede unir CD1/CD2 de una misma obra [X12.C5-bis]: «Unir como partes
+  de la misma obra (CD1/CD2)» aparece en un caso cuando cada ficha trae un único archivo
+  propio. Es la unión revisada de siempre —el estado vista/por ver distinto se sigue
+  eligiendo a mano y los campos bloqueados se respetan—, y además numera
+  `local_files[].part` = 1, 2… en el orden que elige la persona; por defecto, el que dicen
+  los nombres de los archivos (`CD1`, `part 2`…) o, si no lo dicen todos, el del caso. Se
+  deshace desde el historial como cualquier unión. `/api/curation/merge` acepta `parts`
+  (las referencias en orden) y `/api/curation/compare` y cada caso traen `file_join`. Sin
+  cambio de formato: `part` ya existía.
+- Curaduría ofrece «Son copias de la misma obra: unir conservando los N archivos»
+  [X12.C4, opción A] cuando cada ficha del caso trae su propio archivo (por ejemplo, la
+  copia en español y la copia en inglés). Es la misma unión revisada: queda una sola
+  ficha con todos los archivos, vista/por ver se elige una sola vez para la obra y
+  `en_catalogo` queda en sí si alguna copia lo estaba; el comparador lo avisa antes de
+  confirmar. No guarda datos nuevos: el idioma o la edición de cada copia (opción B)
+  queda para la próxima subida de esquema. Cada caso trae `file_join.copies` y
+  `file_join.file_count`.
 
 ### Cambiado
 
