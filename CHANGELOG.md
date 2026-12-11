@@ -4,19 +4,95 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ## [Sin publicar]
 
-- Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
+## [0.11.0] - 2026-12-11
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
-  cambian de formato.
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v28 apenas se
+  abre, y la 0.10.0 se niega a abrirlo después. La v26 agrega el traspaso de sesión del
+  teléfono a la web [S1]; la v27, las personas (directores y reparto) [IP3]; la v28, el
+  interruptor de Charadas y teléfono por colección [IP6/IP8]. Los catálogos también
+  cambian (ver abajo).
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
+- **Los catálogos también cambian de formato [X12.C5]: hacé backup también de ellos.**
+  `movie-inbox.db` pasa del esquema v6 al v7 al abrirse y las exportaciones JSON pasan
+  de v10 a v11; la 0.10.0 no abre ninguno de los dos después. Las decisiones de
+  Curaduría existentes se conservan tal cual. Antes de actualizar, sacá un backup
+  completo de la instancia (`movie-inbox backup create`, o `scripts/docker-backup.sh`
+  en Docker): cubre `instance.db` y `movie-inbox.db`. Para volver a la 0.10.0 hay que
+  restaurar ese backup **en la misma ruta**: `instance.db` guarda rutas absolutas.
 
 ### Agregado
 
+- Búsqueda y elección explícita de personas, filmografías en Club y revisión de casos por el administrador [IP5].
+- Claves de API desde el panel de administración, parte servidor [X13]: el owner puede
+  cargar, reemplazar y borrar el token de TMDb con `GET`/`PUT`/`DELETE
+  /api/admin/api-keys/{name}` y la app lo usa sin reiniciar. Se guarda en
+  `external-api-keys.json` junto a `instance.db` (fuera de la base), con permisos `0600`
+  desde su creación y escritura atómica; `movie-inbox backup` no lo incluye. La API sólo
+  muestra los últimos cuatro caracteres, rechaza guardar sobre HTTP plano desde otra
+  máquina y no deja pisar una clave que llega por `--tmdb-read-access-token-file`. La
+  pantalla permite administrar la clave sin mostrar su valor y advierte cuando la conexión
+  no permite guardarla.
+- El owner puede repartir las obras pendientes de Charadas en cuatro dificultades, con teclado o pantalla táctil, avance guardado y deshacer la última decisión.
+- Sonidos opcionales para seleccionar VHS y abrir fichas, apagados por defecto y configurables por dispositivo desde el menú. Las muestras son provisorias para comparación.
+
+- Personas como identidad de la instancia, sólo del lado del servidor [IP3]: una persona
+  se nombra únicamente por un id declarado, el de Wikidata (`wikidata:Q…`) o, si la
+  instancia tiene token de TMDb y Wikidata no la conoce, el de TMDb (`tmdb-person:N`).
+  Nunca se une ni se vincula a nadie por nombre, descripción o fecha. `GET
+  /api/people/search?q=…&role=director|cast` devuelve todos los homónimos con
+  descripción, años, imagen y algunas obras conocidas, y no elige ninguno. Si Wikidata
+  después declara el id de TMDb de una persona que sólo tenía TMDb, adopta el de
+  Wikidata y guarda el anterior como alias. Si quedan dos personas que resultan ser la
+  misma (o Wikidata redirige un id a otro que ya existe), no se fusionan solas: quedan
+  como caso para el owner en `GET /api/people/cases`.
+- La filmografía de una persona es una colección de Club [IP4]: cualquier miembro activo
+  la crea con `POST /api/people/collections` (`person_ref` del candidato elegido y
+  `role`: `director` o `cast`), y la misma persona con el mismo rol siempre da la misma
+  colección. Es de la instancia: no muestra quién la agregó ni quién la sigue
+  (`owner: null`), y sus obras no llevan `en_catalogo` ni disponibilidad. Las obras
+  salen de Wikidata y, si la persona tiene id de TMDb y la instancia token, también de
+  TMDb; se juntan sólo cuando Wikidata declara el id de TMDb de la obra. Si la tenés,
+  te falta o hay que revisarla lo decide la identidad de la obra, como en cualquier
+  colección: que una obra tuya tenga la misma dirección no la vuelve parte de la lista.
+  «Actualizar filmografía» (`POST /api/people/collections/{id}/refresh`, una vez cada
+  15 minutos por persona) nunca cambia el id de una obra ni saca las que la fuente dejó
+  de listar: las marca y el owner decide si quitarlas. El owner también puede unir dos
+  personas que resultaron ser la misma; los seguidores pasan a la que queda.
+- Bajas, API de dispositivos y Charadas para las colecciones de personas [IP6]. Dejar de
+  seguir una colección sigue borrando sólo tu seguimiento: no toca tu catálogo, las
+  obras que copiaste de ahí (que conservan de dónde vinieron), su `en_catalogo` ni tu
+  estado personal, y ahora la respuesta dice cuántas copias se quedan (`kept_copies`).
+  El owner puede retirar una colección de persona (`DELETE
+  /api/people/collections/{id}`): se borra si nadie la sigue y, si alguien la sigue, se
+  despublica; pedir de nuevo esa persona la vuelve a publicar con sus seguidores.
+  `/api/v1/collections` agrega `kind` (`curated`, `library` o `person`) y, para
+  personas, `person` (nombre, rol e ids), sin decir quién la agregó ni quién la sigue;
+  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas (ver el
+  interruptor del owner más abajo). El backup
+  de la instancia incluye las personas, sus alias y sus casos.
+- El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
+  pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
+  como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`
+  por la cookie web normal. Esa cookie depende del teléfono: revocarlo en «Mis
+  dispositivos», cerrar su sesión o cambiar la contraseña la corta; cerrar sesión en la
+  web no desapareja el teléfono. El código nunca va en la URL ni en un log; un código
+  usado, vencido o de un teléfono revocado lleva a `/login`, con el mismo límite de
+  intentos que el login, y un POST disparado desde otro sitio se rechaza. `instance.db`
+  pasa al esquema v26.
+- Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
+  (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
+  más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla
+  de programación y la consola inferior (título, resumen, «Abrir ficha», «Editar mi
+  ficha»): el póster abre la ficha, donde viven la sinopsis y la edición. Al elegir un
+  VHS la placa y el lomo se resaltan y, bajo el buscador, un panel «Sección seleccionada»
+  muestra el título, la cantidad de títulos y «Ver colección», con «Volver a la
+  sugerencia» para salir; no mueve el foco del campo. `/api/search` acepta `membership=true` y marca cada resultado como
+  presente, a revisar o faltante; desde Inicio sólo se agrega lo exacto. Pegar un enlace
+  de IMDb, FilmAffinity o Jikan devuelve un único resultado. `/` enfoca el buscador.
 - Las fichas que sólo tienen un enlace a Wikipedia reciben su id de Wikidata, y el año
   si les falta [X12]. Es lo que permite reconocer la misma obra en dos idiomas. El
   servidor lo hace solo y despacio, 50 fichas cada 5 minutos
@@ -25,8 +101,113 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   `movie-inbox identity resolve <catálogo>`. Nunca pisa un campo con valor ni uno
   bloqueado. Cada campo escrito queda registrado como dato de Wikidata. Un artículo
   que Wikipedia devuelve sin id no se vuelve a consultar hasta dentro de un mes.
+- HTTPS en la red de casa sin openssl [X14]: `movie-inbox tls init --ip 192.168.1.50`
+  emite el certificado autofirmado con la IP (y `--dns`, repetibles; `--localhost`
+  opcional) en el `subjectAltName`, la clave con permisos 600 desde su creación, sin pisar
+  archivos existentes salvo `--force`, e imprime el pin que verifica el teléfono y el
+  comando `serve` sugerido. Necesita el extra opcional `tls` (`cryptography`), que la
+  imagen de Docker ya instala. En Docker, `MOVIE_INBOX_SSL_CERTFILE` y
+  `MOVIE_INBOX_SSL_KEYFILE` en `.env` activan TLS sin editar `compose.yaml`; vacías, todo
+  sigue en HTTP. El `HEALTHCHECK` de la imagen acepta HTTP o HTTPS.
+
+- Vista previa de un tema de FilmAffinity [IP7], también disponible como tarjeta en
+  el buscador de Inicio, con paginación, candidatos y enlaces a las fichas. Pegar en el buscador una URL `movietopic.php?topic=ID` o `topics.php` ya no
+  se intenta resolver como obra: `/api/search` devuelve `link` con
+  `kind=filmaffinity_topic` (o `filmaffinity_topics_index`) y ningún resultado externo.
+  `GET /api/external/filmaffinity-topic?url=…&page=1..3` trae el tema de a 30 fichas
+  (hasta 90), con título, año, director, tipo, enlace a la ficha y «Ya la tenés» / «Te
+  falta» / «Revisar» calculados con `catalog_membership`, sin escribir nada. Un pedido
+  por página, guardado 15 minutos; un 429 o un desafío anti-bot abren el mismo
+  cooldown de FilmAffinity que usa la búsqueda. Si la página cambió de formato, fue
+  redirigida o es un desafío, responde un error con nombre en lugar de una lista vacía.
+  El nombre del tema nunca entra al matching.
+- Curaduría puede buscar una referencia externa sin salir del caso [X12.C3]:
+  `POST /api/curation/reference` busca en las fuentes externas por el título y año del
+  caso (o por lo que se escriba) y dice, para cada resultado y cada ficha del caso, si es
+  la misma obra, quizás, otra obra o nada, con la misma regla de identidad del resto de
+  la app. Es sólo evidencia: no escribe, no decide y no une nada; aplicar una referencia
+  sigue pasando por el comparador. Por ahora es contrato de servidor: la pantalla llega
+  con el frente visual.
+- El anime va directo a Jikan en esa búsqueda [X12.C6]: si todas las fichas del caso son
+  anime (por su tipo o porque ya tienen id de MyAnimeList) se consulta sólo Jikan, y las
+  demás fuentes únicamente si Jikan no devuelve nada; si el caso mezcla anime con una
+  película o serie, Jikan va primero y después el resto. Elegir una fuente a mano sigue
+  mandando.
+- Curaduría puede relacionar fichas distintas en vez de unirlas [X12.C5]: partes
+  (Vol. 1 y Vol. 2), temporadas o cortes/versiones. `POST /api/curation/duplicate` acepta
+  `status: "related"` con `relation: "parts" | "seasons" | "cuts"`. Cada ficha queda
+  exactamente como estaba —campos, `en_catalogo`, estado vista/por ver, archivos y
+  campos bloqueados—, el caso sale de la cola, «Resolver duplicados claros» nunca las
+  une y la decisión se deshace desde el historial. `/api/curation` las lista en
+  `relations` y las cuenta en `counts.related`.
+- Curaduría también puede unir CD1/CD2 de una misma obra [X12.C5-bis]: «Unir como partes
+  de la misma obra (CD1/CD2)» aparece en un caso cuando cada ficha trae un único archivo
+  propio. Es la unión revisada de siempre —el estado vista/por ver distinto se sigue
+  eligiendo a mano y los campos bloqueados se respetan—, y además numera
+  `local_files[].part` = 1, 2… en el orden que elige la persona; por defecto, el que dicen
+  los nombres de los archivos (`CD1`, `part 2`…) o, si no lo dicen todos, el del caso. Se
+  deshace desde el historial como cualquier unión. `/api/curation/merge` acepta `parts`
+  (las referencias en orden) y `/api/curation/compare` y cada caso traen `file_join`. Sin
+  cambio de formato: `part` ya existía.
+- Curaduría ofrece «Son copias de la misma obra: unir conservando los N archivos»
+  [X12.C4, opción A] cuando cada ficha del caso trae su propio archivo (por ejemplo, la
+  copia en español y la copia en inglés). Es la misma unión revisada: queda una sola
+  ficha con todos los archivos, vista/por ver se elige una sola vez para la obra y
+  `en_catalogo` queda en sí si alguna copia lo estaba; el comparador lo avisa antes de
+  confirmar. No guarda datos nuevos: el idioma o la edición de cada copia (opción B)
+  queda para la próxima subida de esquema. Cada caso trae `file_join.copies` y
+  `file_join.file_count`.
+
+- Importar un tema de FilmAffinity como colección privada [IP8]. En la tarjeta de tema
+  del buscador de Inicio, el owner (sólo él) tiene «Importar como colección»:
+  `POST /api/imports/filmaffinity-topic` lee hasta 90 fichas (`limit`, 150 como máximo;
+  un pedido por página, al menos 2 s entre pedidos, reusa las páginas que la vista
+  previa ya guardó) y arma un borrador de importación normal, que se revisa en la
+  Bandeja con la clasificación, «Crear colección privada» e «Importar selección» de
+  siempre. Cada ítem es `filmaffinity:filmNNN` con título, año, tipo y enlace a la
+  ficha: sin pósters, notas medias, sinopsis, director ni reparto, y nunca
+  `en_catalogo` ni `_availability`. Una ficha sin año queda en «Revisar»; el nombre del
+  tema y el director no deciden identidad. La colección queda privada, ordenada por año,
+  enlaza al tema y su descripción declara el origen y que la lista es incompleta. Si
+  FilmAffinity corta a mitad (429, desafío anti-bot, formato cambiado), el borrador
+  guarda lo leído y queda marcado «(parcial)»; si corta en la primera página no se crea
+  nada. Reimportar el mismo tema crea otro borrador y avisa «Ya importaste este tema»,
+  sin fusionar. Publicarla en el Club es una acción explícita del owner
+  (`POST /api/collections/{id}/visibility`, botón «Publicar en el Club»), que responde
+  409 con el aviso de origen hasta que se confirma.
+- Las colecciones de personas y de temas de FilmAffinity no entran en Charadas ni en la
+  API del teléfono salvo que el owner lo decida, colección por colección [IP6/IP8]
+  (decisión del owner del 2026-12-10). `instance.db` pasa a v28 con la columna
+  `curated_collections.feeds_devices_and_charades` (0 por defecto, así que lo que ya
+  existía queda afuera). El resumen de colección (`GET /api/collections` y el detalle)
+  suma `feeds_devices_and_charades`: arranca en `false` para personas y temas y es
+  siempre `true` para el resto. `POST /api/collections/{id}/devices-and-charades` con
+  `{"enabled": bool}` lo cambia: sólo el owner (un miembro recibe 403 `owner_required`)
+  y sólo para personas y temas (otra colección, 400 `not_toggleable`). Apagada, Charadas
+  no la usa y `/api/v1/collections` no la lista (sus ítems responden 404), igual que si
+  se hubiera dejado de seguir; encendida, se comporta como cualquier colección seguida.
+  En el detalle de una colección de tema, el owner tiene «Incluir en Charadas y en el
+  teléfono» / «Quitar de Charadas y del teléfono» junto a «Publicar en el Club».
+- Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
 
 ### Cambiado
+
+- La contratapa VHS muestra un cierre visible y accesible para todos los punteros.
+- Inicio muestra antes la videoteca en el celular y ubica el póster por encima de las
+  acciones de la sección seleccionada. Los resultados externos sin portada muestran
+  una placa con la inicial del título y el botón «Reintentar» se alinea con el aviso
+  de error. En escritorio bajo se ve un lomo completo; con el catálogo vacío, el
+  buscador da la bienvenida y ofrece importar una lista o explorar Club. [MW1.2]
+
+- Cargar el catálogo, detectar duplicados, comprobar si una obra ya está y buscar son
+  más rápidos: el dominio recuerda el resultado de normalizar títulos y enlaces
+  (son funciones puras de un texto) y los campos de cada modelo. En un catálogo
+  sintético de 5250 fichas: carga JSON 3,9 s → 1,8 s, duplicados 2,5 s → 0,46 s,
+  membresía de 200 obras 7,7 s → 2,8 s y 65 búsquedas 79 s → 8,9 s. La búsqueda
+  devuelve lo mismo: Search Lab sigue con precisión de auto-match 1.000.
+- [MW1.5] Club, Bandeja y Administración adoptan el petróleo, el latón y la tipografía del mostrador VHS. Club presenta sus portadas sobre estantes. Las vistas de trabajo usan fondos opacos, controles legibles y objetivos táctiles amplios.
+- Bandeja adapta sus pestañas y filtros a pantallas chicas, agrupa el mantenimiento y mejora la legibilidad de los casos.
+- Colección compacta sus controles en teléfonos, agrupa las acciones secundarias de resultados y amplía los controles de búsqueda para facilitar su uso táctil. [MW1.3b]
 
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
@@ -47,14 +228,6 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   1 al 9 se elige directo y Supr lo quita. La contratapa y «Mi registro» lo muestran con
   estrellas chicas y la fecha escrita completa. Se guarda igual que antes: `YYYY-MM-DD`
   y un entero de 0 a 10.
-
-### Corregido
-
-- La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
-  un error al abrir una obra desde la revisión de coincidencias de búsqueda.
-
-### Cambiado
-
 - El id con el que la API de dispositivos (`/api/v1/`) nombra cada obra ya no depende de
   la posición de su fuente en la cuenta, sino de un id propio de esa fuente que se guarda
   en `instance.db` [X11]. Agregar, quitar, reordenar o mover un archivo de catálogo ya no
@@ -85,6 +258,21 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   de cada candidata; abrir una ficha guardada ya no lleva a la fuente externa.
   Seguir buscando conserva los resultados y agregar una obra distinta requiere una
   confirmación explícita.
+
+### Corregido
+
+- En móvil y al ampliar la página, la cabecera se desplaza con el contenido, el menú
+  de cuenta se puede recorrer y la barra inferior deja espacio al foco. Administración
+  se ajusta a pantallas angostas y el Club muestra antes sus colecciones. La contratapa
+  tiene texto más legible, el editor amplía los blancos de puntaje y señala las pestañas
+  desplazables, y el acceso distingue mejor la marca de los formularios. [MW1.3]
+- La ficha de edición importa el formateador de tipo que usa su nueva cabecera, evitando
+  un error al abrir una obra desde la revisión de coincidencias de búsqueda.
+- La caja de búsqueda de Colección deja pasar una consulta de una sola letra [B2.1]: `M`,
+  `Z` o `9` encuentran la película de ese título en tu colección, como ya lo hacían la API
+  y la CLI. Con una letra no se consultan las fuentes externas (siguen desde 2 caracteres,
+  y el estado lo dice); buscar una referencia externa para una ficha también las sigue
+  pidiendo.
 
 ## [0.10.0] - 2026-09-29
 

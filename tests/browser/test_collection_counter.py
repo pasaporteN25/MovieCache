@@ -226,7 +226,10 @@ class CollectionCounterTests(unittest.TestCase):
             if width <= 640:
                 query_box = page.locator("#query").bounding_box()
                 button_box = page.locator("#searchButton").bounding_box()
-                self.assertGreaterEqual(button_box["y"], query_box["y"] + query_box["height"])
+                # MW1.3b 3b.1: buscar comparte renglón con el campo sin superponerse.
+                self.assertLess(button_box["y"], query_box["y"] + query_box["height"])
+                self.assertLess(query_box["y"], button_box["y"] + button_box["height"])
+                self.assertGreaterEqual(button_box["x"], query_box["x"] + query_box["width"] - 1)
             geometry = page.locator("#grid").evaluate("""grid => ({
                 columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
                 cards: [...grid.children].map(card => {

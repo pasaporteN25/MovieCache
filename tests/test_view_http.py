@@ -1571,9 +1571,18 @@ class ViewerHttpTests(unittest.TestCase):
         self.assertIn(b'id="memberList"', body)
         self.assertIn(b'id="memberDialog"', body)
         self.assertIn(b'id="temporaryPasswordDialog"', body)
-        self.assertIn(b'id="homeDate"', body)
-        self.assertIn(b'id="homeDateToday"', body)
-        self.assertIn(b'id="homeDateYesterday"', body)
+        # IP1: el mostrador reserva el hueco del buscador y ya no trae el control Hoy/Ayer.
+        self.assertIn(b'id="homeSearchSlot"', body)
+        # IP3: el campo se monta en su propio contenedor y el panel de sección es su hermano,
+        # de modo que reescribirlo nunca toca el buscador. La consola inferior ya no existe.
+        self.assertIn(b'id="homeSearchMount"', body)
+        self.assertIn(b'id="homeSectionPanel"', body)
+        self.assertNotIn(b"spotlight-preview", body)
+        self.assertNotIn(b"home-loading-summary", body)
+        self.assertIn(b'id="homeConsultation"', body)
+        self.assertNotIn(b'id="homeDate"', body)
+        self.assertNotIn(b'id="homeDateToday"', body)
+        self.assertNotIn(b'id="homeDateYesterday"', body)
         self.assertIn(b'id="homeSections"', body)
         self.assertIn(b'id="homeFeedback"', body)
         self.assertIn(b'id="activeFilters"', body)
@@ -1664,6 +1673,9 @@ class ViewerHttpTests(unittest.TestCase):
         self.assertIn(b".drawer-accordion", css)
         # U4.6b: css/home.css, which held .spotlight-stage, is no longer imported.
         self.assertIn(b"#homeView .spotlight-layout", css)
+        self.assertIn(b"#homeView .home-section-panel", css)
+        self.assertNotIn(b".spotlight-preview", css)
+        self.assertNotIn(b".home-console-", css)
         self.assertIn(b".detail-drawer[open]", css)
         self.assertIn(b".personal-record-read", css)
         self.assertIn(b".drawer-navigation", css)
@@ -1703,11 +1715,11 @@ class ViewerHttpTests(unittest.TestCase):
 
     def test_every_registrable_external_source_has_a_frontend_label(self) -> None:
         # [F5.4]: TMDb reached production without an entry in SOURCE_LABELS, so every
-        # real result rendered as "Sin fuente". Cosmetic in the result card, but
-        # duplicateSignalsCollide() compares labels rather than raw sources, so two
-        # items from different unlabelled sources also collapsed into one signal and
-        # the [V5-4] disambiguation fallback lost a real distinguishing fact. Only a
-        # live run with a valid token could surface it, so pin it structurally here.
+        # real result rendered as "Sin fuente". Back then duplicateSignalsCollide()
+        # also compared labels, so two different unlabelled sources collapsed into one
+        # signal; it now compares the source key (tests/js/duplicate-signals.test.mjs),
+        # and the label stays a display concern. Only a live run with a valid token
+        # could surface the missing label, so pin it structurally here.
         status, body = self.request("GET", "/static/js/core/format.js")
         self.assertEqual(status, 200)
         block = re.search(r"const SOURCE_LABELS = \{(.*?)\n\s*\};", body.decode("utf-8"), re.DOTALL)

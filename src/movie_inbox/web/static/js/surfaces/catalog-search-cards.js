@@ -6,6 +6,17 @@ import { items, selectedExistingIdForSearch } from "../core/state.js";
 import { mergeSelectButton } from "./merge-selection.js";
 import { EXTERNAL_SOURCE_LABELS, SEARCH_TIMEOUT_MS, completedExternalResults, externalResultKey, externalSearchController, manualResults, selectedManualIndex } from "./catalog-search.js";
 
+      const compactResultActions = window.matchMedia("(max-width: 640px)");
+      compactResultActions.addEventListener("change", (event) => {
+        document.querySelectorAll("#collectionView .result-more-actions").forEach((details) => {
+          details.open = !event.matches;
+        });
+      });
+
+      function resultActionsOpenAttribute() {
+        return compactResultActions.matches ? "" : " open";
+      }
+
       export function catalogMergeResult(item, index) {
         const incoming = selectedManualIndex === null ? null : manualResults[selectedManualIndex];
         const summary = item.wikipedia_extract || item.description || item.notes || item.review || item.local_name || "";
@@ -27,8 +38,7 @@ import { EXTERNAL_SOURCE_LABELS, SEARCH_TIMEOUT_MS, completedExternalResults, ex
             ${searchDescription(summary, "catalog", item.id)}
             <div class="result-actions">
               <button class="action-primary ${incoming ? "" : "span-all"}" type="button" data-click="open-detail" data-id="${escapeAttr(item.id)}">Detalle</button>
-              ${incoming ? `<button class="action-secondary" type="button" data-click="merge-result" data-index="${selectedManualIndex}" data-id="${escapeAttr(item.id)}">Combinar</button>` : ""}
-              ${item.url ? `<a class="action-secondary span-all" href="${escapeAttr(item.url)}" target="_blank" rel="noreferrer">Abrir link</a>` : ""}
+              ${incoming || item.url ? `<details class="result-more-actions"${resultActionsOpenAttribute()}><summary>Más acciones</summary>${incoming ? `<button class="action-secondary" type="button" data-click="merge-result" data-index="${selectedManualIndex}" data-id="${escapeAttr(item.id)}">Combinar</button>` : ""}${item.url ? `<a class="action-secondary span-all" href="${escapeAttr(item.url)}" target="_blank" rel="noreferrer">Abrir link</a>` : ""}</details>` : ""}
             </div>
           </div>
         </article>`;
@@ -57,8 +67,8 @@ import { EXTERNAL_SOURCE_LABELS, SEARCH_TIMEOUT_MS, completedExternalResults, ex
             ${searchDescription(description, "manual", index)}
             <div class="result-actions">
               <button class="action-primary" data-click="add-result" data-index="${index}" ${savedLabel ? "disabled" : ""}>${primaryAction}</button>
-              <button class="action-secondary" type="button" data-click="prepare-merge" data-index="${index}">Comparar con mi colección</button>
-              ${result.url ? `<a class="action-secondary" href="${escapeAttr(result.url)}" target="_blank" rel="noreferrer">Abrir en ${escapeHtml(sourceLabel(result.source))}</a>` : ""}
+              <details class="result-more-actions"${resultActionsOpenAttribute()}><summary>Más acciones</summary><button class="action-secondary" type="button" data-click="prepare-merge" data-index="${index}">Comparar con mi colección</button>
+              ${result.url ? `<a class="action-secondary" href="${escapeAttr(result.url)}" target="_blank" rel="noreferrer">Abrir en ${escapeHtml(sourceLabel(result.source))}</a>` : ""}</details>
             </div>
           </div>
         </article>`;
@@ -74,7 +84,7 @@ import { EXTERNAL_SOURCE_LABELS, SEARCH_TIMEOUT_MS, completedExternalResults, ex
             <div class="meta">${meta(item.year)}${meta(kindLabel(item.kind))}${meta(firstListValue(item.directors))}</div>
             <div class="card-badges"><span class="pill good">En tu colección</span><span class="pill">${item.status === "watched" ? "Vista" : "Pendiente"}</span><span class="pill">${availabilityCopy(item).label}</span></div>
             ${searchDescription(summary, "catalog", item.id)}
-            <div class="result-actions"><button class="action-primary" type="button" data-click="open-detail-with-case-transition" data-id="${escapeAttr(item.id)}">Abrir VHS</button><button class="action-secondary" type="button" data-click="open-detail" data-id="${escapeAttr(item.id)}">Editar ficha</button>${mergeSelectButton(item)}</div>
+            <div class="result-actions"><button class="action-primary" type="button" data-click="open-detail-with-case-transition" data-id="${escapeAttr(item.id)}">Abrir VHS</button><details class="result-more-actions"${resultActionsOpenAttribute()}><summary>Más acciones</summary><button class="action-secondary" type="button" data-click="open-detail" data-id="${escapeAttr(item.id)}">Editar ficha</button>${mergeSelectButton(item)}</details></div>
           </div>
         </article>`;
       }

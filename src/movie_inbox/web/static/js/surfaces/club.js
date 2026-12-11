@@ -4,7 +4,8 @@ import { detailLinks, drawerPoster, factsPanel } from "../core/detail.js";
 import { fields } from "../core/fields.js";
 import { displayTitle, escapeAttr, escapeHtml, firstListValue, listText, meta, normalizeRating, titleSizeClass } from "../core/format.js";
 import { apiFetch } from "../core/http.js";
-import { clubMode, setClubMode } from "../core/state.js";
+import { PERSON_ROLES, personPortrait, personYears } from "../core/person.js";
+import { currentIdentity, clubMode, setClubMode } from "../core/state.js";
 import { members } from "./admin-members.js";
 
       export let clubCatalogs = [];
@@ -229,6 +230,30 @@ import { members } from "./admin-members.js";
 
       export function collectionDirectoryCard(collection) {
         const count = Number(collection.counts?.total || 0);
+        if (collection.kind === "person") {
+          const person = collection.person || {};
+          const name = person.name || collection.title || "Persona";
+          const years = personYears(person);
+          const id = escapeAttr(collection.id || "");
+          return `<article class="collection-card person-collection-card${collection.followed ? " is-followed" : ""}">
+            ${personPortrait(person, name)}
+            <div class="collection-card-copy">
+              <div class="collection-card-heading">
+                <span>${PERSON_ROLES[person.role] || "Filmografía"}</span>
+                <h4>${escapeHtml(name)}</h4>
+              </div>
+              ${years ? `<span class="person-years">${escapeHtml(years)}</span>` : ""}
+              <div class="collection-card-meta">
+                <strong>${count}</strong><span>${count === 1 ? "obra" : "obras"}</span>
+                ${collection.followed ? '<span class="collection-followed-mark">Siguiendo</span>' : ""}
+              </div>
+              <div class="collection-card-actions">
+                <button class="person-primary" type="button" data-click="open-collection" data-id="${id}">Ver colección</button>
+                <button class="quiet-action" type="button" data-click="toggle-collection-follow" data-id="${id}">${collection.followed ? "Dejar de seguir" : "Seguir"}</button>
+              </div>
+            </div>
+          </article>`;
+        }
         const owner = collection.owner?.username || "Movie Inbox";
         const followed = Boolean(collection.followed);
         const collectionLabel = collection.built_in
@@ -320,7 +345,45 @@ import { members } from "./admin-members.js";
       export function renderCollectionDetail() {
         if (!selectedCollection) return;
         const counts = selectedCollection.counts || {};
-        fields.collectionDetailKicker.textContent = selectedCollection.built_in
+        const tools = document.querySelector("#personCollectionTools");
+        const isPerson = selectedCollection.kind === "person";
+        fields.collectionDetailTitle.closest(".collection-detail-heading").classList.toggle("is-person", isPerson);
+        tools.hidden = !isPerson;
+        if (isPerson) {
+          const owner = currentIdentity?.user?.role === "owner";
+          const upstreamMissing = Number(counts.upstream_missing || 0);
+          tools.innerHTML = `
+            <div class="person-tools-row">
+              <button class="person-primary" type="button" data-person-action="refresh">Actualizar filmografía</button>
+              ${upstreamMissing > 0 ? `<p class="person-missing-count">${upstreamMissing === 1 ? "1 obra falta en la fuente" : `${upstreamMissing} obras faltan en la fuente`}</p>` : ""}
+            </div>
+            ${owner ? `
+              <div class="person-tools-row person-tools-owner" role="group" aria-label="Administración de la filmografía">
+                <label class="person-feeds-setting">
+                  <input type="checkbox" role="switch" data-person-action="feeds" ${selectedCollection.feeds_devices_and_charades ? "checked" : ""}>
+                  <span>Incluir en Charadas y en el teléfono</span>
+                </label>
+                <div class="person-tools-actions">
+                  <button class="quiet-action" type="button" data-person-action="drop-missing">Quitar obras que faltan en la fuente</button>
+                  <button class="quiet-action person-retire" type="button" data-person-action="retire">Retirar colección</button>
+                </div>
+              </div>` : ""}`;
+          tools.querySelectorAll("[data-person-action]").forEach(el => el.addEventListener(el.type === "checkbox" ? "change" : "click", async () => {
+            const action = el.dataset.personAction, id = selectedCollectionId;
+            if ((action === "retire" || action === "drop-missing") && !window.confirm(action === "retire" ? "¿Retirar esta colección?" : "¿Quitar las obras que faltan en la fuente de esta colección?")) return;
+            el.disabled = true;
+            try {
+              const base = action === "feeds" ? `/api/collections/${encodeURIComponent(id)}/devices-and-charades` : `/api/people/collections/${encodeURIComponent(id)}${action === "retire" ? "" : "/" + action}`;
+              const response = await apiFetch(base, { method: action === "retire" ? "DELETE" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(action === "feeds" ? { enabled: el.checked } : {}) });
+              const data = await response.json(); if (!response.ok) throw new Error(data.reason);
+              if (action === "retire") { closeCollectionDetail(); await loadClub(); setClubFeedback(data.outcome === "unpublished" ? "Colección despublicada." : "Colección retirada."); return; }
+              await loadCollectionDetail(id); setClubFeedback(data.reason === "recently_refreshed" ? "La filmografía se actualizó hace poco. Probá de nuevo más tarde." : "Colección actualizada.");
+            } catch { if (action === "feeds") el.checked = !el.checked; setClubFeedback("No pudimos actualizar la colección. Reintentá.", "error"); } finally { el.disabled = false; }
+          }));
+        }
+        fields.collectionDetailKicker.textContent = isPerson
+          ? "Filmografía"
+          : selectedCollection.built_in
           ? "Colección inicial"
           : selectedCollection.visibility === "private"
             ? "Colección privada"
@@ -330,6 +393,18 @@ import { members } from "./admin-members.js";
         fields.collectionDetailDescription.textContent = selectedCollection.description || "";
         fields.collectionFollowButton.textContent = selectedCollection.followed ? "Dejar de seguir" : "Seguir";
         fields.collectionFollowButton.classList.toggle("is-following", Boolean(selectedCollection.followed));
+        // IP8: una colección de tema de FilmAffinity sólo se publica por acción explícita del owner.
+        const publishable = Boolean(selectedCollection.publishable) && currentIdentity?.user?.role === "owner";
+        fields.collectionPublishButton.hidden = !publishable;
+        fields.collectionPublishButton.textContent = selectedCollection.visibility === "published"
+          ? "Volver a privada"
+          : "Publicar en el Club";
+        // Decisión del owner (2026-12-10, pregunta 5): un tema queda fuera de Charadas y del
+        // teléfono hasta que el owner lo incluye. Mismo lugar y estilo que publicar.
+        fields.collectionDevicesButton.hidden = !publishable;
+        fields.collectionDevicesButton.textContent = selectedCollection.feeds_devices_and_charades
+          ? "Quitar de Charadas y del teléfono"
+          : "Incluir en Charadas y en el teléfono";
         const sourceUrl = String(selectedCollection.source_url || "");
         fields.collectionDetailSource.hidden = !sourceUrl;
         fields.collectionDetailSource.href = sourceUrl || "#";
@@ -362,7 +437,7 @@ import { members } from "./admin-members.js";
           <div class="club-card-poster">${posterArtwork(item, title, priority)}</div>
           <div class="club-card-body">
             <div><span>${escapeHtml([item.kind, item.year].filter(Boolean).join(" · ") || "Obra")}</span><h4 class="${titleSizeClass(title)}">${escapeHtml(title)}</h4></div>
-            <div class="club-card-signals"><span>${escapeHtml(stateLabel)}</span></div>
+            <div class="club-card-signals"><span>${escapeHtml(stateLabel)}</span>${item.upstream_missing_since ? '<span class="person-missing-mark">Falta en la fuente</span>' : ""}</div>
             <div class="collection-item-actions">
               <label class="collection-item-select${missing ? "" : " is-disabled"}">
                 <input type="checkbox" data-collection-select="${escapeAttr(item.collection_item_id || "")}" ${selected ? "checked" : ""} ${missing ? "" : "disabled"}>
@@ -403,12 +478,77 @@ import { members } from "./admin-members.js";
           renderCollectionDirectory();
           if (selectedCollection) renderCollectionDetail();
           setClubFeedback(
-            following ? "Colección agregada a tus seguidas." : "Dejaste de seguir la colección."
+            following ? "Colección agregada a tus seguidas." : `Dejaste de seguir la colección. Tus ${Number(payload.kept_copies || 0)} obras copiadas se quedan.`
           );
         } catch (error) {
           setClubFeedback("No pudimos cambiar el seguimiento. Volvé a intentar.", "error");
         } finally {
           fields.collectionFollowButton.disabled = false;
+        }
+      }
+
+      // IP8: publicar pide confirmar el aviso de origen que da el servidor; retirar no.
+      export async function toggleCollectionPublished() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const visibility = collection.visibility === "published" ? "private" : "published";
+        const send = (acknowledgeOrigin) => apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/visibility`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ visibility, acknowledge_origin: acknowledgeOrigin })
+        });
+        fields.collectionPublishButton.disabled = true;
+        try {
+          let response = await send(false);
+          let payload = await response.json();
+          if (response.status === 409 && payload.reason === "origin_acknowledgement_required") {
+            if (!window.confirm(`${payload.notice}\n\n¿Publicar «${collection.title}» en el Club?`)) return;
+            response = await send(true);
+            payload = await response.json();
+          }
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(visibility === "published"
+            ? "Colección publicada en el Club, con su aviso de origen."
+            : "La colección volvió a ser privada.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar la publicación. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionPublishButton.disabled = false;
+        }
+      }
+
+      export async function toggleCollectionDevices() {
+        const collection = selectedCollection;
+        if (!collection?.publishable) return;
+        const enabled = !collection.feeds_devices_and_charades;
+        fields.collectionDevicesButton.disabled = true;
+        try {
+          const response = await apiFetch(`/api/collections/${encodeURIComponent(collection.id)}/devices-and-charades`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ enabled })
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.reason || `HTTP ${response.status}`);
+          selectedCollection = { ...selectedCollection, ...payload.collection, counts: selectedCollection.counts };
+          curatedCollections = curatedCollections.map((entry) => (
+            entry.id === collection.id ? { ...entry, ...payload.collection } : entry
+          ));
+          renderCollectionDirectory();
+          renderCollectionDetail();
+          setClubFeedback(enabled
+            ? "La colección ya entra en Charadas y en el teléfono."
+            : "La colección salió de Charadas y del teléfono.");
+        } catch (_error) {
+          setClubFeedback("No pudimos cambiar Charadas y el teléfono. Volvé a intentar.", "error");
+        } finally {
+          fields.collectionDevicesButton.disabled = false;
         }
       }
 

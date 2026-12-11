@@ -29,6 +29,12 @@ DEFAULT_DEVICE_REFRESH_TTL_SECONDS = 30 * 24 * 60 * 60
 # it. Long enough to outlast a real dropout, short enough that a stale token is
 # not a standing credential.
 DEFAULT_DEVICE_REFRESH_GRACE_SECONDS = 120
+# [S1]: a handoff code only has to survive the hop from the phone's API call to
+# the WebView's POST, which is the same device a moment later. A minute is
+# generous for that and short enough that a leaked code is nearly worthless.
+WEB_HANDOFF_MAX_TTL_SECONDS = 60
+WEB_HANDOFF_MIN_TTL_SECONDS = 10
+WEB_HANDOFF_CODE_BYTES = 32
 SCRYPT_N = 2**14
 SCRYPT_R = 8
 SCRYPT_P = 1
@@ -56,6 +62,19 @@ class DeviceSession:
     identity: AuthenticatedIdentity
     access_expires_at: int
     refresh_expires_at: int
+
+
+@dataclass(frozen=True)
+class WebHandoff:
+    """[S1] A one-time code that opens the web as an already signed-in phone.
+
+    The plaintext code exists here and in the response to the phone, nowhere
+    else: the instance keeps only its hash.
+    """
+
+    code: str
+    expires_at: int
+    expires_in: int
 
 
 class PasswordHasher:
@@ -112,6 +131,7 @@ class AuthService:
         device_access_ttl_seconds: int = DEFAULT_DEVICE_ACCESS_TTL_SECONDS,
         device_refresh_ttl_seconds: int = DEFAULT_DEVICE_REFRESH_TTL_SECONDS,
         device_refresh_grace_seconds: int = DEFAULT_DEVICE_REFRESH_GRACE_SECONDS,
+        web_handoff_ttl_seconds: int = WEB_HANDOFF_MAX_TTL_SECONDS,
         clock: Callable[[], float] = time.time,
         hasher: PasswordHasher | None = None,
     ) -> None:
@@ -123,6 +143,10 @@ class AuthService:
             int(device_refresh_ttl_seconds),
         )
         self.device_refresh_grace_seconds = max(0, int(device_refresh_grace_seconds))
+        self.web_handoff_ttl_seconds = min(
+            WEB_HANDOFF_MAX_TTL_SECONDS,
+            max(WEB_HANDOFF_MIN_TTL_SECONDS, int(web_handoff_ttl_seconds)),
+        )
         self.clock = clock
         self.hasher = hasher or PasswordHasher()
         self._dummy_hash = self.hasher.hash("movie-inbox-dummy-password")
@@ -239,6 +263,46 @@ class AuthService:
         if not session_id or len(session_id) > 64:
             return False
         return self.repository.delete_device_session_by_id(identity.user.id, session_id)
+
+    def create_web_handoff(self, access_token: str) -> WebHandoff | None:
+        """[S1] Mint a one-time code for the device session behind `access_token`.
+
+        The code opens an ordinary web session that is registered as a child of
+        this device session: revoking the phone ends both, signing out of the
+        web ends only the cookie. None when the token is not a live session of
+        an account that may sign in.
+        """
+
+        if not access_token or len(access_token) > 512:
+            return None
+        now = int(self.clock())
+        expires_at = now + self.web_handoff_ttl_seconds
+        code = secrets.token_urlsafe(WEB_HANDOFF_CODE_BYTES)
+        saved = self.repository.save_web_handoff(
+            session_token_hash(code), session_token_hash(access_token), now, expires_at
+        )
+        if not saved:
+            return None
+        return WebHandoff(code, expires_at, self.web_handoff_ttl_seconds)
+
+    def redeem_web_handoff(self, code: str) -> tuple[str, AuthenticatedIdentity] | None:
+        """[S1] Trade a handoff code, once, for a web session token.
+
+        Every refusal is the same None on purpose: a caller that replays, guesses
+        or arrives late learns only "no".
+        """
+
+        if not code or len(code) > 512:
+            return None
+        now = int(self.clock())
+        expires_at = now + self.session_ttl_seconds
+        token = secrets.token_urlsafe(SESSION_TOKEN_BYTES)
+        identity = self.repository.redeem_web_handoff(
+            session_token_hash(code), session_token_hash(token), now, expires_at
+        )
+        if identity is None:
+            return None
+        return token, identity
 
     def _authenticated_user(
         self, username: str, password: str

@@ -379,7 +379,7 @@ def main(argv: list[str] | None = None) -> int:
     print(
         "TMDb credentials: configured (opt-in source active)"
         if config.external_credentials.tmdb_configured
-        else "TMDb credentials: not configured"
+        else "TMDb credentials: not set by the server (the owner can load one in the admin panel)"
     )
     print(
         f"Anime offline fallback: {config.anime_offline_index}"

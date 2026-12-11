@@ -7,6 +7,7 @@ from importlib.resources import files
 from pathlib import PurePosixPath
 
 _CONTENT_TYPES_BY_SUFFIX = {
+    ".wav": "audio/wav",
     ".css": "text/css; charset=utf-8",
     ".js": "text/javascript; charset=utf-8",
     ".png": "image/png",

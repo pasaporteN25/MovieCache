@@ -6,7 +6,7 @@
    FORM: continuous video-store counter and shelves, approved concept 2026-09-28. */
 
 body:has(#collectionView:not([hidden])) {
-  background: #091a22 url("../img/home-surface-petroleum-v2.png") repeat 0 0 / 768px 768px;
+  background: var(--vhs-wall);
 }
 body:has(#collectionView:not([hidden]))::before { display: none; }
 body:has(#collectionView:not([hidden])) main {
@@ -16,14 +16,14 @@ body:has(#collectionView:not([hidden])) main {
 }
 
 #collectionView {
-  --counter-ink: #eedbb5;
-  --counter-muted: #b4c7c9;
-  --counter-line: #826b42;
-  --counter-screen: #031117;
-  --counter-data: #9cdae0;
-  --counter-title-font: "Barlow Condensed", "Arial Narrow", sans-serif;
-  --counter-plaque-font: "Oswald", "Arial Narrow", sans-serif;
-  --counter-data-font: "IBM Plex Mono", "Courier New", monospace;
+  --counter-ink: var(--vhs-warm-ink);
+  --counter-muted: var(--vhs-secondary-ink);
+  --counter-line: var(--vhs-brass);
+  --counter-screen: var(--vhs-screen);
+  --counter-data: var(--vhs-data-ink);
+  --counter-title-font: var(--vhs-title-font);
+  --counter-plaque-font: var(--vhs-plaque-font);
+  --counter-data-font: var(--vhs-data-font);
   color: var(--counter-ink);
   padding: 12px;
   overflow: clip;
@@ -57,7 +57,7 @@ body:has(#collectionView:not([hidden])) main {
 }
 #collectionView .collection-task-heading h2 {
   align-self: stretch;
-  background: #081b22 url("../img/home-category-plaque-inset-v1.png") center / 103.6% 214% no-repeat;
+  background: var(--vhs-plaque);
   color: var(--counter-ink);
   font: 400 clamp(26px, 2.7vw, 38px)/1.15 var(--counter-plaque-font);
   font-synthesis: none;
@@ -103,19 +103,19 @@ body:has(#collectionView:not([hidden])) main {
   padding: 18px 20px 14px;
 }
 #collectionView :is(input:not([type="checkbox"]), select) {
-  background: #061a22;
-  border-color: #65858b;
-  color: #e4eff0;
+  background: var(--vhs-field);
+  border-color: var(--vhs-field-border);
+  color: var(--vhs-control-ink);
   font-size: 14px;
   min-height: 44px;
 }
 #collectionView input::placeholder { color: var(--counter-muted); }
 #collectionView #query { font-family: var(--counter-data-font); }
 #collectionView :is(.search-action, .quiet-action, .filter-segments button, .utility-menu > summary) {
-  background: #0c242c;
+  background: var(--vhs-control);
   border-color: #657879;
   box-shadow: none;
-  color: #e4eff0;
+  color: var(--vhs-control-ink);
   min-height: 40px;
 }
 #collectionView #searchButton {
@@ -123,9 +123,9 @@ body:has(#collectionView:not([hidden])) main {
   min-height: 44px;
 }
 #collectionView .filter-segments button[aria-pressed="true"] {
-  background: #24464b;
-  border-color: #8fdde2;
-  box-shadow: inset 0 -2px #8fdde2;
+  background: var(--vhs-selected);
+  border-color: var(--vhs-selected-edge);
+  box-shadow: inset 0 -2px var(--vhs-selected-edge);
   color: #e9feff;
 }
 #collectionView .collection-filter-toolbar {
@@ -205,8 +205,8 @@ body:has(#collectionView:not([hidden])) main {
 #collectionView .collection-case {
   align-self: stretch;
   aspect-ratio: auto;
-  background: #05141a;
-  border: 1px solid #826b42;
+  background: var(--vhs-case);
+  border: 1px solid var(--vhs-brass);
   border-radius: 3px;
   box-shadow: inset 3px 0 3px #bda06944, 3px 5px 7px #000a;
   contain: none;
@@ -216,7 +216,7 @@ body:has(#collectionView:not([hidden])) main {
   perspective: none;
 }
 #collectionView .collection-case::after {
-  background: linear-gradient(#74613e, #b29660 2px, #433722 4px, #171d1c 9px);
+  background: var(--vhs-shelf-edge);
   box-shadow: 0 5px 8px #000b;
   bottom: -12px;
   content: "";
@@ -228,7 +228,7 @@ body:has(#collectionView:not([hidden])) main {
 }
 .collection-poster {
   aspect-ratio: 2 / 3;
-  background: #030b10;
+  background: var(--vhs-poster-well);
   overflow: hidden;
   position: relative;
 }
@@ -276,7 +276,7 @@ body:has(#collectionView:not([hidden])) main {
 #collectionView .collection-case .dvd-open-surface { border-radius: 2px; }
 #collectionView .collection-case .dvd-open-surface:focus-visible {
   box-shadow: none;
-  outline: 3px solid #7fe2eb;
+  outline: 3px solid var(--vhs-focus);
   outline-offset: 3px;
 }
 #collectionView .collection-case:hover { border-color: #c5aa72; }
@@ -347,4 +347,38 @@ body:has(#collectionView:not([hidden])) main {
 @media (forced-colors: active) {
   #collectionView::before { border-image: none; border: 1px solid CanvasText; inset: 0; clip-path: none; }
   #collectionView .collection-case::after { background: CanvasText; }
+}
+
+/* MW1.3b: keep the counter compact without clipping its controls. */
+#collectionView .collection-sort-row { display: block; border: 0; padding: 0; }
+#collectionView .collection-sort-row summary {
+  color: var(--counter-data); cursor: pointer; font: 400 12px/1.4 var(--counter-data-font);
+  min-height: 44px; display: flex; align-items: center;
+}
+#collectionView .collection-sort-row summary::before { content: "+"; margin-right: 6px; }
+#collectionView .collection-sort-row[open] summary::before { content: "−"; }
+#collectionView .collection-order-actions { flex-wrap: wrap; }
+#collectionView .collection-order-actions button { min-height: 44px; font: 400 13px/1.2 var(--counter-data-font); background: #0c242c; border: 1px solid #657879; color: #e4eff0; }
+#collectionView :is(.collection-sort-row summary, button):focus-visible { outline: 3px solid #8be3e9; outline-offset: 2px; }
+@media (max-width: 700px) {
+  #collectionView .collection-task-header { grid-template-columns: minmax(0, 1fr) auto; }
+  #collectionView .collection-task-heading h2 { white-space: nowrap; font-size: 22px; padding-inline: 10px; }
+  #collectionView .search-console { grid-template-columns: minmax(0, 1fr) auto; gap: 8px; padding: 10px; }
+  #collectionView .search-main, #collectionView .search-main:not(:has(#clearManualSearch:not([hidden]))) { grid-template-columns: minmax(0, 1fr) auto; grid-column: 1 / -1; }
+  #collectionView .search-main:has(#clearManualSearch:not([hidden])) { grid-template-columns: minmax(0, 1fr) auto 44px; }
+  #collectionView .search-main .search-field { grid-column: 1; grid-row: 1; }
+  #collectionView #searchButton { grid-column: 2; grid-row: 1; width: auto; padding-inline: 10px; }
+  #collectionView #clearManualSearch { grid-column: 3; grid-row: 1; min-width: 44px; min-height: 44px; }
+  #collectionView .search-secondary { grid-column: 1; align-self: center; }
+  #collectionView .collection-filter-toolbar { grid-column: 2; grid-row: 2; }
+  #collectionView .collection-filter-toolbar > button { min-height: 44px; width: auto; }
+  #collectionView .source-toggle { min-height: 32px; }
+  #collectionView .search-options { gap: 2px 12px; }
+  #collectionView .collection-results-toolbar { padding: 6px 10px; gap: 4px 12px; }
+  #collectionView .collection-order-control { width: auto; flex: 1 1 150px; }
+  #collectionView #grid { padding-top: 12px; }
+}
+@media (max-width: 380px) {
+  #collectionView .collection-task-heading h2 { font-size: 20px; }
+  #collectionView .collection-task-actions button { max-width: 130px; }
 }

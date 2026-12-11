@@ -27,6 +27,38 @@ class VhsEditorTests(unittest.TestCase):
         self.page.locator('#grid [data-id="heat"] .dvd-open-surface').click()
         self.page.wait_for_selector('[data-detail-mode="back-cover"] .vhs-edit-sticker')
 
+    def test_touch_back_cover_close_is_visible_and_usable(self):
+        # Decisión del owner 2026-12-10: el cierre táctil queda visible.
+        context = self.browser.new_context(
+            viewport={"width": 390, "height": 844},
+            has_touch=True,
+            is_mobile=True,
+            reduced_motion="reduce",
+            bypass_csp=True,
+            storage_state=self.context.storage_state(),
+        )
+        try:
+            page = context.new_page()
+            page.goto(self.base_url + "?view=catalog")
+            fixture.wait_for_app_ready(page)
+            page.locator('#grid [data-id="heat"] .dvd-open-surface').tap()
+            close = page.locator("#closeDetail")
+            close.wait_for(state="visible")
+            self.assertEqual(close.get_attribute("aria-label") or close.text_content(), "Cerrar")
+            self.assertEqual(close.evaluate("el => getComputedStyle(el).opacity"), "1")
+            box = close.bounding_box()
+            self.assertGreaterEqual(box["width"], 44)
+            self.assertGreaterEqual(box["height"], 44)
+            self.assertGreaterEqual(box["y"], 0)
+            self.assertLessEqual(box["y"] + box["height"], 844)
+            page.keyboard.press("Tab")
+            close.focus()
+            self.assertNotEqual(close.evaluate("el => getComputedStyle(el).outlineStyle"), "none")
+            close.tap()
+            page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
+        finally:
+            context.close()
+
     def test_synopsis_disclosure_only_for_overflow_and_resets_on_new_work(self):
         page = self.page
         page.emulate_media(reduced_motion="reduce")
@@ -57,6 +89,10 @@ class VhsEditorTests(unittest.TestCase):
                 page.screenshot(path=str(Path(evidence_dir) / f"synopsis-closed-{width}.png"))
             button.focus()
             page.keyboard.press("Enter")
+            page.wait_for_function(
+                "document.querySelector('.vhs-back-cover-read-more')"
+                ".getAttribute('aria-expanded') === 'true'"
+            )
             self.assertEqual(button.get_attribute("aria-expanded"), "true")
             self.assertEqual(button.inner_text(), "Leer menos")
             self.assertEqual(paragraph.evaluate("el => el.clientHeight"), collapsed["full"])
@@ -64,6 +100,10 @@ class VhsEditorTests(unittest.TestCase):
                 page.screenshot(path=str(Path(evidence_dir) / f"synopsis-open-{width}.png"))
             button.scroll_into_view_if_needed()
             page.keyboard.press("Enter")
+            page.wait_for_function(
+                "document.querySelector('.vhs-back-cover-read-more')"
+                ".getAttribute('aria-expanded') === 'false'"
+            )
             self.assertEqual(button.get_attribute("aria-expanded"), "false")
             self.assertTrue(button.evaluate("el => el === document.activeElement"))
             self.assertEqual(paragraph.evaluate("el => el.clientHeight"), collapsed["height"])

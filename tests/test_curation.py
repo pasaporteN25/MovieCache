@@ -196,6 +196,7 @@ class CurationTests(unittest.TestCase):
                     "missing_link": 0,
                     "partial_link": 0,
                     "deferred": 1,
+                    "related": 0,
                 },
             )
 

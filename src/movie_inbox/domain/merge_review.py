@@ -17,11 +17,13 @@ from movie_inbox.domain.catalog import (
 )
 from movie_inbox.domain.curation import curation_timestamp, normalize_duplicate_decisions
 from movie_inbox.domain.metadata import (
+    local_file_key,
     merge_local_files,
     normalize_local_files,
     normalize_locked_fields,
 )
 from movie_inbox.domain.releases import merge_release_dates, normalize_release_dates
+from movie_inbox.domain.titles import detect_media_part
 
 
 @dataclass(frozen=True)
@@ -380,6 +382,97 @@ def apply_reviewed_merge(
         result["link_curation_status"] = "resolved"
 
     return normalize_item(result).to_dict()
+
+
+def file_join_plan(members: Sequence[tuple[str, Mapping[str, Any]]]) -> dict[str, Any]:
+    """[X12 C5-bis / C4-A] Which file-keeping merges fit these entries.
+
+    `copies`: every entry brings at least one file of its own (no file shared),
+    so the merge keeps them all as copies of one work. Nothing new is stored.
+
+    Joining "as parts" means the entries are CD1, CD2... of one copy of one
+    work. That only reads clearly when every entry brings exactly one file of
+    its own: then the merge keeps them all and each gets `part` = its position.
+    The proposed order is the one the file names say (`CD1`, `part 2`...) when
+    they all say one and none repeats; otherwise the order of the members.
+    """
+    references = [reference for reference, _ in members]
+    files: list[dict[str, Any]] = []
+    keys: list[str] = []
+    single = len(members) >= 2
+    every_has_files = len(members) >= 2
+    for reference, item in members:
+        rows = _member_local_files(item)
+        single = single and len(rows) == 1
+        every_has_files = every_has_files and bool(rows)
+        for row in rows:
+            keys.append(local_file_key(row))
+            files.append(
+                {
+                    "ref": reference,
+                    "name": str(row.get("name") or ""),
+                    "part": str(row.get("part") or ""),
+                    "detected_part": detect_media_part(str(row.get("name") or "")),
+                }
+            )
+    separate = len(set(keys)) == len(keys)
+    parts = single and separate
+    order = list(references)
+    if parts:
+        detected = {row["ref"]: row["detected_part"] for row in files}
+        numbers = [detected[reference] for reference in references]
+        if all(numbers) and len({int(number) for number in numbers}) == len(numbers):
+            order = sorted(references, key=lambda reference: int(detected[reference]))
+    return {
+        "parts": parts,
+        "copies": every_has_files and separate,
+        "file_count": len(set(keys)),
+        "order": order if parts else [],
+        "files": files,
+    }
+
+
+def apply_part_order(
+    item: Mapping[str, Any],
+    members: Sequence[tuple[str, Mapping[str, Any]]],
+    order: Sequence[str],
+) -> dict[str, Any]:
+    """Write `local_files[].part` = 1, 2... on a merged item, in the chosen order.
+
+    `members` are the entries as they were before the merge; `order` lists
+    every one of their references once. Nothing but `part` changes.
+    """
+    if not file_join_plan(members)["parts"]:
+        raise MergeReviewError("Joining as parts needs one separate file per entry")
+    references = [reference for reference, _ in members]
+    chosen = [str(reference) for reference in order]
+    if len(chosen) != len(references) or set(chosen) != set(references):
+        raise MergeReviewError("The part order must list every entry once")
+    member_items = dict(members)
+    part_by_key = {
+        local_file_key(_member_local_files(member_items[reference])[0]): str(index)
+        for index, reference in enumerate(chosen, start=1)
+    }
+    files = normalize_local_files(item.get("local_files"))
+    found = 0
+    for row in files:
+        part = part_by_key.get(local_file_key(row))
+        if part:
+            row["part"] = part
+            found += 1
+    if found != len(part_by_key):
+        raise MergeReviewError("A part file is missing from the merged entry")
+    result = dict(item)
+    result["local_files"] = files
+    return normalize_item(result).to_dict()
+
+
+def _member_local_files(item: Mapping[str, Any]) -> list[dict[str, Any]]:
+    return normalize_local_files(
+        item.get("local_files"),
+        str(item.get("local_name") or ""),
+        str(item.get("local_path") or ""),
+    )
 
 
 def _allowed_choices(definition: MergeField) -> list[str]:

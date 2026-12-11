@@ -198,6 +198,34 @@ class IdentityRepository(Protocol):
 
     def purge_pairing_tickets(self, before: int) -> int: ...
 
+    def save_web_handoff(
+        self,
+        code_hash: str,
+        access_token_hash: str,
+        created_at: int,
+        expires_at: int,
+    ) -> bool:
+        """[S1] Store a one-time code for the device session behind an access token.
+
+        False when the token no longer names a live session of an account that
+        may sign in. A device keeps at most one unspent code.
+        """
+        ...
+
+    def redeem_web_handoff(
+        self,
+        code_hash: str,
+        session_token_hash: str,
+        now: int,
+        session_expires_at: int,
+    ) -> AuthenticatedIdentity | None:
+        """[S1] Spend a code and open a web session that dies with its device session.
+
+        None for every refusal: unknown, spent, expired, or a device session or
+        account that can no longer sign in.
+        """
+        ...
+
     def instance_secret(self, name: str) -> str:
         """Get-or-create a persistent per-instance secret ([A1.4]).
 

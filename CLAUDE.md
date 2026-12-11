@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Movie Inbox: gestor self-hosted de catálogo audiovisual. Python + FastAPI + SQLite,
-frontend vanilla sin build step. Estable v0.10.0; ver "Versiones".
+frontend vanilla sin build step. Estable v0.11.0; ver "Versiones".
 
 Antes de trabajar, leé los contratos vigentes: `SDD.md`, `PRODUCT.md`, `DESIGN.md`,
 `docs/roadmap.md`, `CHANGELOG.md` (`[Sin publicar]`), `tests/test_layering.py`.
@@ -14,8 +14,8 @@ Las directivas compartidas con Codex están en `AGENTS.md`. Ramas nuevas:
 trabajo individual. No crear ramas `codex/`, `claude/` ni `feat/`. Las features
 entran en la release con merge commit; el PR de release va hacia `master`.
 Usar `.github/pull_request_template.md`, con la regla de ramas y una descripción.
-Para conservar el PR #3, su rama histórica es sólo un alias remoto sincronizado
-con `release/0.11.0`; no es una rama de trabajo. La excepción termina con ese PR.
+La excepción del alias del PR #3 terminó: el PR está cerrado y su contenido entró en la
+0.11.0.
 
 ## Comandos
 
@@ -95,8 +95,8 @@ los mismos archivos.
 
 ## Versiones
 
-La 0.10.0 se fusionó con el PR #2 el 2026-09-29. El commit de cierre de versión se
-integra por un merge adicional, ya que el PR original entró con `0.10.0.dev0`.
+La 0.11.0 se cerró el 2026-12-11: `feature/turban` entró en `release/0.11.0` con el PR #6
+y `release/0.11.0` en `master` con el PR #4, ya con el commit de cierre de versión.
 `master` recibe merge commits, nunca commits directos. El gate y los pasos de cierre
 están en `docs/release-checklist.md`.
 
