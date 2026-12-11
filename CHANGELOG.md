@@ -4,6 +4,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ## [Sin publicar]
 
+- La contratapa VHS muestra un cierre visible y accesible para todos los punteros.
 - Cuenta: QR para conectar Android, listado de dispositivos y revocacion con confirmacion.
 
 ### Antes de actualizar
