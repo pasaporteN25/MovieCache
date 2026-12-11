@@ -1,4 +1,6 @@
-      .admin-view { display: grid; gap: 0; }
+      .admin-view { display: grid; gap: 0; grid-template-columns: minmax(0, 1fr); }
+      .admin-view > *,
+      .admin-section > * { min-width: 0; }
       /* Preserve the admin heading independently of the Home stylesheet. */
       .admin-heading h2 { font-family: var(--font-display); font-size: var(--text-section); font-style: italic; font-weight: 900; line-height: 0.95; margin: 0; text-transform: uppercase; }
       .admin-heading {
@@ -56,6 +58,7 @@
         border-top: 1px solid var(--line);
         display: grid;
         gap: 18px;
+        grid-template-columns: minmax(0, 1fr);
         padding: 28px 0 34px;
         scroll-margin-top: 58px;
       }
@@ -423,6 +426,25 @@
         .image-cache-status { grid-template-columns: minmax(0, 1fr) minmax(220px, 1fr); }
 
         .image-cache-state { justify-self: start; }
+}
+
+@media (max-width: 700px) {
+        .image-cache-status { grid-template-columns: minmax(0, 1fr); }
+
+        .catalog-export-tool {
+          align-items: stretch;
+          display: grid;
+          gap: 12px;
+          grid-template-columns: minmax(0, 1fr);
+        }
+
+        .catalog-export-actions {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          min-width: 0;
+        }
+
+        .catalog-export-actions button { min-width: 0; width: 100%; }
 }
 
 @media (max-width: 640px) {

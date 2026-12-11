@@ -483,13 +483,31 @@
       .shared-detail-links { padding-bottom: 10px; }
 
 @media (max-width: 640px) {
-.club-heading { align-items: stretch; display: grid;
+        .club-view { gap: 10px; padding-top: 8px; }
+
+        .club-heading {
+          align-items: start;
+          display: grid;
+          gap: 8px;
+          padding-bottom: 10px;
         }
 
-.club-heading > button { width: 100%;
+        .club-heading > button { justify-self: start; min-height: 44px; }
+
+        .club-heading p,
+        .collection-directory-heading p {
+          font-size: var(--text-compact);
+          line-height: 1.4;
+          margin-top: 5px;
         }
 
-        .club-mode-tabs button { flex: 1; justify-content: center; }
+        .club-mode-tabs button { flex: 1; justify-content: center; min-height: 44px; }
+
+        .club-feedback:empty { margin: -10px 0 0; min-height: 0; }
+
+        .collection-directory { gap: 12px; }
+
+        .collection-directory-heading h3 { font-size: var(--text-stat); }
 
         .collection-directory-heading,
         .collection-detail-heading { align-items: stretch; display: grid; gap: 12px; }

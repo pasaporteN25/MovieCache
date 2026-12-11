@@ -229,7 +229,25 @@
 @media (max-width: 700px) {
   .detail-drawer[data-detail-mode="dossier"] { height: 100dvh; width: 100vw; border-radius: 0; }
   .vhs-editor { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
-  .vhs-editor-nav { border-right: 0; border-bottom: 1px solid #40524f; display: flex; gap: 6px; padding: 8px; overflow-x: auto; }
+  .vhs-editor-nav {
+    /* Las capas locales tapan el degradé cuando se alcanza cada extremo. */
+    background:
+      linear-gradient(to right, #07171b 12px, transparent) left center / 20px 100% local,
+      linear-gradient(to left, #07171b 12px, transparent) right center / 20px 100% local,
+      linear-gradient(to right, #568c8f, transparent) left center / 12px 100% scroll,
+      linear-gradient(to left, #568c8f, transparent) right center / 12px 100% scroll;
+    background-color: #07171b;
+    background-repeat: no-repeat;
+    border-right: 0;
+    border-bottom: 1px solid #40524f;
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 8px 10px;
+    scroll-padding-inline: 10px;
+    scrollbar-color: #597b79 #091b20;
+    scrollbar-width: thin;
+  }
   .vhs-editor-logo { display: none; }
   .vhs-editor-nav button { flex: 0 0 auto; font-size: 13px; min-height: 44px; width: auto; }
   .vhs-editor-nav button:last-child { border-top-color: transparent; margin: 0; }
@@ -439,8 +457,13 @@
 .vhs-back-cover .vhs-stars-read .vhs-star-icon { height: 10px; width: 10px; }
 .vhs-back-cover .vhs-stars-read-value { margin-left: 4px; }
 .vhs-stars-read-value { font-variant-numeric: tabular-nums; margin-left: 6px; white-space: nowrap; }
+@media (max-width: 700px) {
+  .vhs-stars { display: grid; gap: 4px; grid-template-columns: repeat(5, 44px); }
+  .detail-drawer[data-detail-mode="dossier"] .vhs-star { height: 44px; min-height: 44px; padding: 10px; width: 44px; }
+  .detail-drawer[data-detail-mode="dossier"] .vhs-star:focus-visible { outline-offset: 0; }
+  .detail-drawer[data-detail-mode="dossier"] .vhs-rating-clear { min-height: 44px; }
+}
 @media (max-width: 420px) {
-  .detail-drawer[data-detail-mode="dossier"] .vhs-star { height: 30px; padding: 2px; width: 25px; }
   .vhs-stars-read .vhs-star-icon { height: 11px; width: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
