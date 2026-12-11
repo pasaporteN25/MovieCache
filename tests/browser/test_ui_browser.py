@@ -3062,15 +3062,26 @@ class BrowserInterfaceTests(unittest.TestCase):
         page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
         page.wait_for_function("document.activeElement.dataset.homeFocus === 'consultation-poster'")
 
-        # The back cover has no visible frame or close button for pointer users: the
-        # button keeps its accessible name, and a click beside the case closes it.
+        # Decisión del owner 2026-12-10: el cierre también es visible en escritorio;
+        # un click fuera de la caja sigue cerrándola.
         view_more.click()
         page.wait_for_selector("#detailDrawer[open]")
         close = page.locator("#closeDetail")
         self.assertEqual(close.get_attribute("aria-label") or close.text_content(), "Cerrar")
-        self.assertEqual(close.evaluate("element => getComputedStyle(element).opacity"), "0")
+        self.assertEqual(close.evaluate("element => getComputedStyle(element).opacity"), "1")
+        close_box = close.bounding_box()
+        self.assertGreaterEqual(close_box["width"], 32)
+        self.assertGreaterEqual(close_box["height"], 32)
+        page.keyboard.press("Tab")
+        close.focus()
+        outline = close.evaluate("element => getComputedStyle(element).outlineStyle")
+        self.assertNotEqual(outline, "none")
         case_box = page.locator("#detailDrawer .vhs-back-cover-shell").bounding_box()
         page.mouse.click(case_box["x"] + case_box["width"] + 40, case_box["y"] + 200)
+        page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
+        view_more.click()
+        page.wait_for_selector("#detailDrawer[open]")
+        close.click()
         page.wait_for_selector("#detailDrawer:not([open])", state="hidden")
 
     def test_ficha_description_dialog_focus_and_naming(self) -> None:
