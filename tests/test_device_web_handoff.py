@@ -345,7 +345,8 @@ class WebHandoffHttpTests(unittest.TestCase):
         )
 
     def _session_status(self) -> int:
-        return self.client.get("/api/session", headers=self._web_headers()).status_code
+        status: int = self.client.get("/api/session", headers=self._web_headers()).status_code
+        return status
 
     def _set_cookie(self, token: str) -> None:
         self.client.cookies.clear()
