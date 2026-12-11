@@ -27,7 +27,17 @@ foto diagnostica, no un criterio estable entre versiones de herramientas.
 
 ## Resumen operativo
 
-**Corte de lectura vigente, 2026-10-04:** ver
+**Corte vigente, 2026-12-11: la 0.11.0 está a punto de cerrarse; la próxima versión
+abierta será la 0.12.0.** Las tandas de revisión del 2026-12-10/11 quedaron integradas
+en `feature/turban` (PRs #7–#26; #19 y #21 se cerraron como integrados por merge directo)
+y registradas en `Hecho`, en «Tandas de revisión 2026-12-10/11». La aceptación
+automatizada de la candidata no encontró bloqueantes funcionales; el único bloqueante
+documental se arregló en `bc4e96f`. Para etiquetar la 0.11.0 faltan el commit de cierre
+(`0.11.0.dev0` → `0.11.0`), el merge de los PRs #6 y #4 y el tag. Todo lo nuevo que se
+abra desde acá va a la 0.12.0: lo anotado para ella está en `Backlog`, en sus frentes,
+marcado «para la 0.12.0».
+
+**Corte de lectura anterior, 2026-10-04:** ver
 [`docs/release-0.11.0-status.md`](docs/release-0.11.0-status.md) para separar lo que
 ya está en `master`, lo implementado en 0.11.0 y lo pendiente. Las notas fechadas
 anteriores no reabren releases cerradas. Nuevo frente visual: opciones de controles
@@ -38,13 +48,13 @@ Se elige una opción antes de implementar el rediseño.
 | --- | --- | --- | --- |
 | — | [U4] | **Cerrada 2026-09-24.** Home integrada como una única consola, gate visual y de regresión en verde | — |
 | — | [U7] entrega A | **Integrada 2026-09-26 (`0970482`).** Imágenes en contratapa, estados 0/1/2 y errores | Evidencia `docs/design/u7-first-delivery/` |
-| 2 | [U9] | Sonido opcional al seleccionar VHS, apagado inicialmente como propuesta | Elección de muestra; independiente de U7 adquisición y de U8 |
+| 2 | [U9] | **Mecanismo integrado 2026-12-10 (`a3e1bb1`, PR #14).** Sonido opcional, apagado por defecto | Falta que el owner elija las muestras (0.12.0) |
 | Según dependencias | [U7] entrega B | Adquisición, galería y corrección persistente | Contrato y resolver del frente lógico |
 | — | [U8] | **Cerrada 2026-09-26 (merge `e179d6b`).** VHS al azar con sorteo compartido y efecto B elegido por el owner | Retomada a pedido del owner el mismo día |
 | — | [B1] | **Cerrada 2026-09-11.** Alcance cubierto, medido y con gates en CI | criterio de cierre acordado con el owner |
 | 3 | [A2] | **Se mudó a `../movieIndexAndroid`** (2026-09-13) | tablero propio de ese repositorio |
 | 4 | [M1] | Descubrimiento de verticales propias | frentes previos estables |
-| Último | [MW1] | Revisión y ajustes de web en navegador de celular | baja prioridad; cliente Kotlin por delante |
+| — | [MW1] | **MW1.1–MW1.5 integradas 2026-12-10/11.** Auditoría y correcciones de web en celular y escritorio | Mobile = app Android híbrida (decisión del owner del 2026-12-10) |
 | — | [I1] | **Cerrada 2026-09-07.** Evaluación hecha, construcción postergada | ADR-0006/0007/0008 |
 
 **Corte vigente del frente visual, 2026-09-26:** el owner prioriza planificar U7 y U9;
@@ -427,11 +437,8 @@ lámina de estados y elige el efecto B (tira de títulos); A se retiró.
 Abierta el 2026-09-11 al cerrar [B1], para que lo que quedó afuera tenga número y dueño en
 vez de vivir dentro de una épica cerrada. Ninguno de los dos bloquea nada.
 
-- [ ] **[B2.1] El corte de dos caracteres en la caja de búsqueda.** `catalog-search.js`
-  descarta las consultas de menos de dos caracteres **antes de salir del navegador**, así
-  que el arreglo de servidor de `57ad234` —una consulta de una sola letra es una consulta
-  real: `M`, `Z`, `9` son películas— funciona hoy por API y por CLI pero no desde la caja.
-  **Es del frente visual**, se anota acá sólo para que no se pierda la dependencia.
+- **[B2.1]** se cerró el 2026-12-10 (`bc8ec2b`, PR #8): ver `Hecho`, «Tandas de revisión
+  2026-12-10/11».
 - [x] **[B2.2] La consulta por fuente de Wikipedia, medida.** 2026-09-20. Con
   `ExternalSourceService` en el medio y sólo el adaptador de Wikipedia, una consulta cada
   12 s: ocho obras cuyo original no está en español y una en español, más un control con el
@@ -618,11 +625,23 @@ commit por fase.
   seleccionado sale de la cola, toma su lugar el que queda en esa posición (el
   siguiente). Si el foco estaba en la cola o en el caso, vuelve al seleccionado, y se
   conserva el scroll. Verificado con Playwright.
-- [ ] **C. Curaduría, lo que falta:**
-  - búsqueda de referencia dentro del caso;
-  - dos copias o idiomas en la biblioteca;
-  - unir como partes;
-  - anime directo a Jikan.
+- [x] **C. Curaduría, lo que faltaba** (2026-12-10, PR #16, merge `a285e34`; detalle en
+  `Hecho`, «Tandas de revisión 2026-12-10/11»):
+  - C3, búsqueda de referencia dentro del caso (`cf210c3`);
+  - C6, anime directo a Jikan (`0919ffd`);
+  - C5, relacionar obras distintas como partes, temporadas o cortes (`7baf316`; sube el
+    JSON portable a v11 y el catálogo SQLite a v7, aceptado por el owner);
+  - C5-bis, unir CD1/CD2 de una misma obra como sus partes (`6fb69d7`, sin cambio de
+    esquema);
+  - C4-A, «unir conservando las copias», sólo presentación (`c5ff334`).
+- [ ] **[X12 C4-B] Idioma o edición por copia — para la 0.12.0.** Decisión del owner del
+  2026-12-10: la opción B de C4 va con la próxima subida de esquema. Cada copia de una obra
+  guarda su idioma o edición (`local_files[].label` o `languages`, a decidir al diseñar la
+  subida). **Cierre:** el esquema portable y el SQLite suben de versión con migración
+  probada en las dos direcciones que corresponda; unir copias conserva el idioma/edición de
+  cada archivo; la ficha y Curaduría lo muestran; el idioma nunca decide identidad
+  (invariante 3), con prueba; CHANGELOG con la nota de backup antes de actualizar.
+  **Modelo sugerido:** Grande.
 - [x] **D. Unir desde la búsqueda** (2026-10-02 / 2026-10-06). En los resultados de
   búsqueda, cada ficha guardada tiene «Seleccionar para unir». Una barra «Comparar y unir
   N» abre el comparador de grupo, y un aviso muestra las fichas visibles que ya son o
@@ -638,29 +657,6 @@ commit por fase.
   - Mismos campos guardados. Lectura con estrellas chicas. Pruebas en
     `tests/browser/test_vhs_editor.py`. Pasado por Impeccable: sólo avisos de color
     heredados del archivo.
-
-#### [X13] Claves de API desde el menú — *decidida el 2026-10-01, después de X12*
-
-- **Decisión del owner:** el dueño puede cargar las claves (hoy, el token de TMDb) desde
-  un panel de administración. Se guardan en un **archivo aparte** con permisos 600, en el
-  directorio de datos y fuera de `instance.db`, para que un backup o una copia de la base
-  no lleve la clave. Al restaurar en otra máquina hay que volver a cargarla.
-- El campo nunca muestra el valor guardado (sólo «configurada · …a1b2»), y la app usa
-  la clave nueva sin reiniciar.
-- Si la clave viene de Docker (`*_FILE`), el panel muestra «la administra el servidor» y
-  no deja pisarla.
-- Sin HTTPS sólo se acepta desde la misma máquina, para que la clave no viaje en texto
-  plano por la red.
-
-#### [X14] HTTPS en la red de casa sin openssl — *decidida el 2026-10-01, después de X12*
-
-- `movie-inbox tls init --ip 192.168.x.x` genera el certificado autofirmado con el
-  `subjectAltName` correcto y permisos 600.
-- Variables en `compose.yaml` para activar `--ssl-certfile` / `--ssl-keyfile` sin editar
-  el `command`.
-- Ya existe: el proceso sirve TLS y deriva solo el pin de apareamiento
-  (`docs/deployment.md`, «HTTPS en la red local, sin dominio»). Lo que falta es no tener
-  que usar openssl a mano.
 
 #### [X8] La ficha web no debe deshacer lo que subió un teléfono
 
@@ -720,22 +716,12 @@ tablero, que es el que el frente visual lee: es la causa más probable de que no
 Cuándo y en qué orden se toman lo deciden el frente visual y el owner; lo que sigue es qué
 consumir y qué reglas no se pueden romper.
 
-- [ ] **La pasada de revisión de dificultad de charadas** (de [G2]). Consume `GET
-  /api/charades/review` y `POST /api/charades/difficulty`. La banda intermedia es casi
-  todo el catálogo, así que esta revisión es el camino principal y no un plan B: "repartí
-  estas obras en cuatro categorías", rápida y reanudable, no un formulario por obra
-  (`docs/briefs/charades-v1.md`). Las pantallas de juego y el temporizador van en el
-  teléfono, dentro de [A2.4].
-- **Bandeja en el teléfono** (de [MB2]): traspaso consolidado en **[MW1.4]**, al
-  final de la cola a pedido del owner. La auditoría del 2026-09-07 es antecedente,
-  no diagnóstico vigente; volver a medir antes de corregir.
-- [ ] **`duplicateSignalsCollide()` compara etiquetas y no fuentes** (hallazgo de [F5.4]).
-  En `js/surfaces/inbox-curation.js` compara `sourceLabel()` de cada lado, así que dos
-  fuentes distintas sin etiqueta colapsan en una sola señal. La prueba estructural de
-  `40cd9b8` cubre a los adaptadores; cualquier otra fuente sin etiqueta lo reabre. Es una
-  línea de lógica, pero vive en código del frente visual.
-- **[B2.1]**, el corte de dos caracteres en la caja de búsqueda, es otro traspaso y ya
-  está anotado en [B2].
+- **Bandeja en el teléfono** (de [MB2]): consolidado en **[MW1.4]** y cerrado el
+  2026-12-10 (`3cbbda4`, PR #17).
+- La pasada de revisión de dificultad de charadas y `duplicateSignalsCollide()` se
+  cerraron el 2026-12-10: ver `Hecho`, «Tandas de revisión 2026-12-10/11».
+- **[B2.1]**, el corte de dos caracteres en la caja de búsqueda, también se cerró el
+  2026-12-10 (`bc8ec2b`).
 
 ### Frente: Biblioteca — sonido opcional
 
@@ -747,29 +733,22 @@ el primer foco no garantiza audio permitido por el navegador. Plan detallado:
 `docs/design/u7-u9-plan-2026-09-26.md`. Defaults propuestos: apagado inicialmente,
 por navegador/dispositivo y sólo ante selección explícita; no hover ni Tab pasivo.
 
-- [ ] **[U9.1] Samples y gesto.** `docs/design/` + audio original/libre con licencia:
-  comparar 2–3 sonidos; decidir teclado/tap vs hover, duración y volumen. Dep.:
-  interacción VHS estable. Modelo grande, visual/sonoro.
-  - [x] **[U9.1a] Muestras y procedencia.** Tres efectos sintetizados desde cero
-    (roce, clic y toque), WAV y generador bajo GPLv3, sin audio de películas.
-    Entrega local 2026-09-26, sin commit: [muestras](docs/design/u9-sound-samples/README.md).
-    Formato/niveles y regeneración verificados; elección perceptiva pendiente.
-  - [ ] **[U9.1b] Comparación en contexto.** Elegir timbre, volumen y duración con
-    clic/tap/flechas en un prototipo; objetivo inicial 70–120 ms. Dep. a. Medio.
-- [ ] **[U9.2] Preferencia y mute fácil.** Menú HTML/fields/settings: switch visible,
-  prueba opcional, elegir persistencia dispositivo/cuenta y default; propuesto apagado
-  y por dispositivo. Dep.: U9.1. Modelo medio; grande si requiere nuevo contrato.
-- [ ] **[U9.3] Audio por intención.** Módulo JS pequeño y eventos VHS: desbloquear
-  por gesto, debounce, silencio si bloqueado, no sonido al restaurar foco/autoplay y
-  mute inmediato. Dep.: U9.2. Modelo grande, interacción.
-  - [ ] **[U9.3a] Servicio de audio.** Crear/cargar al habilitar; desbloqueo por gesto,
-    una reproducción activa y cancelación al silenciar. Dep. U9.2. Medio, frontend.
-  - [ ] **[U9.3b] Conexión a selección.** Una señal por gesto/cambio; controlar
-    repetición y duplicados pointer/focus/click. Silencio ante autoplay, retorno de
-    foco, selección programática y pestaña oculta. Dep. a. Medio, frontend.
+El mecanismo se integró el 2026-12-10 (`a3e1bb1`, PR #14, merge `351522a`): preferencia
+por dispositivo en el menú, apagado por defecto, Web Audio cargado sólo al habilitar y
+sonido sólo ante un gesto. Lo hecho (U9.1a, U9.2, U9.3 y la parte de U9.1b que ofrece las
+candidatas) está en `Hecho`, «Tandas de revisión 2026-12-10/11». Queda:
+
+- [ ] **[U9.1b] El owner elige las muestras — para la 0.12.0.** Hoy hay seis candidatas y
+  un default provisorio (01 «roce» al seleccionar, 05 «abrir caja» al abrir); los links
+  para escucharlas están en el PR #14. **Cierre:** el owner eligió la muestra de
+  selección y la de apertura (o ninguna), la elección queda anotada acá con fecha, el
+  default del código coincide, las candidatas descartadas salen del paquete y su
+  procedencia/licencia sigue documentada en `docs/design/u9-sound-samples/`. Modelo chico
+  una vez elegida.
 - [ ] **[U9.4] Gate de silencio y carga.** Navegación rápida, recarga, pestaña oculta,
-  políticas Safari/Chromium, lector de pantalla, storage bloqueado y licencia.
-  Dep.: U9.3. Modelo medio.
+  políticas Safari/Chromium, lector de pantalla, storage bloqueado y licencia. El PR #14
+  pasó las pruebas de navegador, pero este gate no se corrió como tal. Dep.: U9.1b.
+  Modelo medio.
 
 ### Frente: Mobile web — última prioridad
 
@@ -779,22 +758,89 @@ por navegador/dispositivo y sólo ante selección explícita; no hover ni Tab pa
 para la experiencia vertical principal. Absorbe la corrección visual del traspaso MB2;
 no repite su auditoría como si fuera vigente. Plan: `home-evolution-backlog-2026-09-12.md`.
 
-- [ ] **[MW1.1] Auditoría actual de todas las superficies.** Home/Colección/ficha/
-  Club/Bandeja/menú: 320/360/390/430, horizontal, zoom, teclado virtual, barras del
-  navegador y safe areas. Registrar emulación vs dispositivo real. Dep.: Home final
-  y prioridad Kotlin atendida; no bloquea su desarrollo. Modelo grande.
-- [ ] **[MW1.2] Home y VHS táctiles.** CSS/renderer: priorizar consulta al apilar dos
-  carteleras, tabla adaptada y rails locales, azar descubrible y texto legible.
-  Dep.: MW1.1 + U5–U8. Modelo grande, visual.
-- [ ] **[MW1.3] Ficha y utilidades en celular.** Detail/menú/CSS: targets efectivos,
-  teclado virtual, barras que ocultan controles, salida y retorno. Dep.: MW1.1.
-  Modelo grande, visual.
-- [ ] **[MW1.4] Bandeja — corrección del traspaso MB2.** `inbox-curation`/scanner
-  y CSS: remedir cabecera/pestañas/scope-strip, corregir overflow y lectura. Dep.:
-  MW1.1; antecedente `docs/design/mb2-mobile-audit-2026-09-07.md`. Modelo grande.
-- [ ] **[MW1.5] Gate móvil acotado.** QA conectado y teléfono real cuando disponible:
-  reflow, acciones, teclado, preferencias, sin overflow del documento; separar mejoras
-  costosas para decidir contra Kotlin. Dep.: MW1.2–4. Modelo grande para revisión.
+Cerrada en las tandas del 2026-12-10/11: MW1.1 a MW1.5 están en `Hecho`, «Tandas de
+revisión 2026-12-10/11». La auditoría (`docs/design/mw1-audit-2026-12-10/`) renumeró el
+trabajo (MW1.2 Inicio, MW1.3 cáscara/ficha/admin, MW1.3b Colección, MW1.4 Bandeja, MW1.5
+mundo VHS); el «gate móvil acotado» con teléfono real del MW1.5 original pasa al frente
+Android híbrido, porque mobile = app (decisión del owner del 2026-12-10).
+
+
+### Frente: Inicio, búsqueda de alta y Club por personas — para la 0.12.0
+
+IP3 a IP8 se cerraron en las tandas del 2026-12-10/11 (ver `Hecho`); IP9 sigue en su
+sección original, al final del archivo.
+
+- [ ] **[IP5.1] Mejora visual de la pantalla de personas.** El owner aprobó la UI de
+  personas de [IP5] para la 0.11.0, pero «no le termina de convencer». Frente visual.
+  **Cierre:** una revisión con el owner sobre la pantalla actual (selector Obra | Persona,
+  candidatos con homónimos, tarjeta y detalle en Club, casos de identidad en
+  Administración) deja anotado acá qué cambia; los cambios se implementan sin tocar el
+  contrato de `/api/people/*` ni la regla de no elegir un homónimo por el usuario; las
+  pruebas de navegador de IP5 siguen en verde y hay capturas antes/después a 390, 1280 y
+  1920 px; el owner da la aceptación visual con fecha. **Modelo sugerido:** Grande, visual.
+
+### Frente: Cliente Android híbrido — lo que debe el servidor (para la 0.12.0)
+
+Decisión del owner del 2026-12-10: mobile = app Android híbrida (WebView ahora, piezas
+nativas Kotlin de a una). El cliente vive en su propio repositorio (`MovieCacheAndroid`) y
+ahí se planifican **H1** (QR, usar [S1] en el cliente, compartir, háptica, etc.) y **la
+firma de release para Play Store**; acá no se anotan como tareas. Lo que sigue son los
+pedidos al servidor del brief `docs/briefs/android-client-v4-hybrid.md` de ese repo. Se
+citan con el número del brief: **no son** las [S1]–[S4] de streaming ni las [S1]/[S2] de
+la purga del historial. Su [S1] (traspaso de sesión) ya está hecho: ver `Hecho`.
+
+- [ ] **[S2] (Android) Reconocer la app por User-Agent** (`MovieInboxAndroid/<versión>`).
+  **Cierre:** «Mis dispositivos» muestra la versión de la app; dentro de la app no se
+  ofrece «instalá la app» ni lo que no anda sin el puente; una prueba demuestra que el
+  User-Agent no interviene en ninguna decisión de autenticación ni de permisos. Chico.
+- [ ] **[S3] (Android) La web usa el puente cuando existe.** Detectar
+  `window.movieInboxAndroid` y sus capacidades: háptica en confirmaciones, `share()`,
+  `copy()` en vez de `navigator.clipboard`, `save()` en vez del `blob:` de la exportación
+  y `openNative()`. **Cierre:** prueba JS/navegador con un puente simulado que verifica
+  cada llamada, y otra sin puente que demuestra que en el navegador todo sigue igual.
+  Medio; del frente visual.
+- [ ] **[S4] (Android) Entradas estables de la web.** **Cierre:** las URLs que abre la app
+  («Agregar con consulta», `/?view=catalog&mode=add&q=…`, y la ficha, `movie=<id>`) quedan
+  declaradas como contrato en la documentación de la API y una prueba falla si el router
+  deja de resolverlas. Chico.
+- [ ] **[S5] (Android) La web sabe que una pieza es nativa.** **Cierre:** con el puente
+  declarando una pieza nativa, la web deja de ofrecer su versión (ficha, «Agregar»), con
+  prueba por pieza; sin puente, nada cambia. Chico por pieza; depende de [S3] y de H2/H4
+  del cliente.
+- [ ] **[S6] (Android) `<meta name="theme-color">`** con el fondo de la web. **Cierre:**
+  presente en todas las páginas servidas (incluido el login), con prueba. Chico.
+
+### Frente: Defectos encontrados por la aceptación de la 0.11.0 (para la 0.12.0)
+
+La aceptación automatizada de la candidata 0.11.0 (2026-12-11) no encontró bloqueantes
+funcionales; sí estos defectos menores, que **ya existían en la 0.10.0** y por eso no
+frenan el cierre.
+
+- [ ] **[QA1] El parser de nombres deja «( ) ES» en títulos con `[ES]`.**
+  `parse_release_name("Kingdom of Heaven (2005) [ES].mkv")` devuelve
+  `Kingdom of Heaven ( ) ES` (y `Cosmos (1980).mkv` da `Cosmos ( )`); el Scanner y la
+  Bandeja lo muestran así y el sufijo baja la similitud, mandando a revisión archivos que
+  deberían vincularse. Es conservador: no hay falsos positivos. **Cierre:** pruebas
+  unitarias con esos dos nombres y variantes (`[EN]`, `[VOSE]`, dos etiquetas) que dan el
+  título limpio y el año; el gate de búsqueda sigue con precisión de auto-match 1.000.
+  Frente lógico. Medio.
+- [ ] **[QA2] Recargar `/?view=admin` no carga Bibliotecas.** `restoreRoute()` en
+  `js/core/router.js` no llama a `loadLibraries()` (ni a `loadImageCacheStatus()`), a
+  diferencia de `goToAdmin()`. **Cierre:** prueba de navegador que recarga en
+  Administración y ve las bibliotecas y el estado de la caché de imágenes sin pasar por el
+  menú. Chico.
+- [ ] **[QA3] Un archivo inventariado que pierde el permiso de lectura no se informa**
+  mientras su tamaño y su `mtime` no cambien. **Cierre:** el Scanner lo informa como
+  ilegible (sin darlo por desaparecido ni borrar su inventario), con prueba sobre un
+  archivo descartable sin permiso de lectura. Frente lógico. Medio.
+- [ ] **[QA4] Los backups de la CLI quedan `0664`.** Fuera de Docker, el `.tar.gz` y el
+  `.sha256` de `movie-inbox backup create` toman el umask del usuario (el wrapper de Docker
+  usa `umask 077`). **Cierre:** la CLI crea ambos archivos `0600` desde el inicio, con
+  prueba de permisos en Linux. Chico.
+- [ ] **[QA5] Contadores pisados en la ficha de biblioteca a 1280 px.** Los rótulos
+  «ARCHIVOS / VINCULADOS / COMPARAR / NUEVOS» se superponen. **Cierre:** captura a 1280 y
+  1440 px sin solapamiento y una aserción de navegador que lo verifica. Frente visual.
+  Chico.
 
 ---
 
@@ -881,6 +927,145 @@ El gate es `docs/release-checklist.md`, y los pasos de cierre están en su secci
 Detalle y criterios: `docs/design/v0-9-0-visual-closeout.md`.
 
 ## Hecho
+
+### Tandas de revisión 2026-12-10/11 (entran en la 0.11.0)
+
+Decisión del owner del 2026-12-10: todo lo de estas tandas entra en la 0.11.0. Cada
+trabajo fue en su rama apilada sobre `feature/turban`, con su PR (#7–#26) mergeado en
+`feature/turban` el 2026-12-11; #19 y #21 se cerraron como integrados porque GitHub no
+dejaba reapuntarlos. Gate local de la integración: 1432 pruebas Python, 104 de navegador y
+77 JS en verde. Las decisiones que se citan son las del owner del 2026-12-10.
+
+#### Búsqueda, curaduría y rendimiento
+
+- [x] **[B2.1] Una consulta de una letra sale de la caja de búsqueda.** 2026-12-10,
+  `bc8ec2b` (PR #8, merge `c0d80ab`). Cierra el traspaso de [B2].
+- [x] **`duplicateSignalsCollide()` compara fuentes, no etiquetas** (hallazgo de [F5.4]).
+  2026-12-10, `dfec5e6` (PR #8).
+- [x] **Cachés del dominio.** 2026-12-10, `f1f4432` (PR #10). `lru_cache` en helpers puros
+  de normalización y nombres de campo resueltos una vez por clase. Catálogo sintético de
+  5250 ítems: búsqueda ~9x más rápida (65 búsquedas, 79 s → 8,9 s), anotación de
+  duplicados ~5x (2,5 s → 0,46 s). Search Lab idéntico (precisión de auto-match 1.000).
+- [x] **[X12] C. Curaduría, lo que faltaba.** 2026-12-10, PR #16 (merge `a285e34`):
+  C3 búsqueda de referencia dentro del caso (`cf210c3`); C6 anime directo a Jikan
+  (`0919ffd`); C5 relacionar obras distintas como partes, temporadas o cortes, que sube el
+  JSON portable a v11 y el catálogo SQLite a v7 (`7baf316`; subida aceptada por el owner,
+  con backup recomendado en la guía); C5-bis unir CD1/CD2 de una misma obra marcando
+  `local_files[].part`, sin cambio de esquema (`6fb69d7`); C4-A «unir conservando las
+  copias», sólo presentación (`c5ff334`); decisiones y nota de backup en `1bfd30f`. C4-B
+  quedó en `Backlog` para la 0.12.0.
+
+#### Administración, red y sesión
+
+- [x] **[S1] Traspaso de sesión del teléfono a la web** (el [S1] del brief Android
+  `android-client-v4-hybrid`; no es el de streaming ni el de la purga). 2026-12-10,
+  `2c4c418`, ajuste de tipos `8eccea1` (PR #22). `POST /api/v1/auth/web-handoff` emite un
+  código de un solo uso (60 s, guardado sólo como hash) que el WebView canjea con un POST
+  a `/auth/device-handoff` por la cookie web; esa cookie es hija de la sesión de
+  dispositivo (`instance.db` v26), así que revocar el teléfono corta las dos. Pedido por el
+  owner al aceptar la redacción de los invariantes 2 y 4 para la app.
+
+##### [X13] Claves de API desde el menú — cerrada 2026-12-10
+
+Servidor `81d0d6e` (PR #7) y panel de Administración `d7b1b13` (PR #15, merge `0c6c4ea`).
+Lo decidido el 2026-10-01, que la entrega cumple:
+
+- **Decisión del owner:** el dueño puede cargar las claves (hoy, el token de TMDb) desde
+  un panel de administración. Se guardan en un **archivo aparte** con permisos 600, en el
+  directorio de datos y fuera de `instance.db`, para que un backup o una copia de la base
+  no lleve la clave. Al restaurar en otra máquina hay que volver a cargarla.
+- El campo nunca muestra el valor guardado (sólo «configurada · …a1b2»), y la app usa
+  la clave nueva sin reiniciar.
+- Si la clave viene de Docker (`*_FILE`), el panel muestra «la administra el servidor» y
+  no deja pisarla.
+- Sin HTTPS sólo se acepta desde la misma máquina, para que la clave no viaje en texto
+  plano por la red.
+
+##### [X14] HTTPS en la red de casa sin openssl — cerrada 2026-12-10
+
+`0f4aeef`, con dos arreglos de pruebas TLS frágiles en Windows (`8d789ed`, `14e6d91`);
+PR #9, merge `e4472cc`. `cryptography` va como extra opcional `[tls]`, instalado en la
+imagen Docker; `tls init` escribe la clave 0600 desde su creación, no pisa sin `--force`
+e imprime el pin de apareamiento. Lo decidido el 2026-10-01:
+
+- `movie-inbox tls init --ip 192.168.x.x` genera el certificado autofirmado con el
+  `subjectAltName` correcto y permisos 600.
+- Variables en `compose.yaml` para activar `--ssl-certfile` / `--ssl-keyfile` sin editar
+  el `command`.
+- Ya existe: el proceso sirve TLS y deriva solo el pin de apareamiento
+  (`docs/deployment.md`, «HTTPS en la red local, sin dominio»). Lo que faltaba era no
+  tener que usar openssl a mano.
+
+#### Personas y temas de FilmAffinity
+
+- [x] **[IP3] Personas con identidad declarada.** 2026-12-10, `172395a` (PR #25, merge
+  `75e1dc6`). `instance.db` v27. Identidad por Wikidata **o** TMDb, nunca por nombre
+  (decisión del owner del 2026-12-10, Q4); los homónimos devuelven varios candidatos sin
+  elegir; cualquier miembro activo puede agregar y la colección no muestra creador (Q3).
+- [x] **[IP4] Filmografía como colección de Club.** 2026-12-10, `a02d3db` (PR #25).
+- [x] **[IP6] Bajas, API v1 y Charadas.** 2026-12-10, `1012e0f` (PR #25).
+- [x] **Interruptor de Charadas y teléfono para listas de personas y temas** ([IP6]/[IP8]).
+  2026-12-11, `467568e` (PR #26, merge `f0214d4`). Decisión del owner del 2026-12-10
+  (pregunta 5): esas colecciones quedan fuera de Charadas y de la API del teléfono por
+  defecto, y el owner puede activarlas una por una. `instance.db` v28.
+- [x] **[IP5] UI de personas.** 2026-12-11, `4a23e98` y `befd208` (merge `3bcd1e6`).
+  Selector Obra | Persona en el buscador de Inicio, candidatos que nunca eligen un
+  homónimo por el usuario, mismo id reutiliza la colección, tarjetas y detalle en Club,
+  casos de identidad en Administración. El owner la aprobó para la 0.11.0 pero «no le
+  termina de convencer»: [IP5.1] quedó en `Backlog` para la 0.12.0.
+- [x] **[IP7] Vista previa de un tema de FilmAffinity.** 2026-12-10, servidor `aa90477`
+  (PR #11) y tarjeta en el buscador de Inicio `3160215` (PR #18, merge `1add07d`).
+- [x] **[IP8] Importar un tema de FilmAffinity como colección privada.** 2026-12-10,
+  `87587a7` (PR #23, merge `44ebdf7`). Sólo owner, 90 fichas por defecto y 150 como
+  máximo, privada, publicar con acción explícita y aviso de origen, sin pósters, notas ni
+  sinopsis (decisión del owner del 2026-12-10, preguntas 2–4).
+
+#### Web en celular y mundo VHS ([MW1])
+
+La auditoría renumeró el trabajo de [MW1]; ver la nota en `Backlog`.
+
+- [x] **[MW1.1] Auditoría de todas las superficies.** 2026-12-10, `5ec93fc` (PR #12).
+  Emulación con Playwright (no teléfono real) de 28 estados a 320/360/390/430, horizontal,
+  zoom 200 % y escritorio; hallazgos por superficie y `capture.py` reutilizable en
+  `docs/design/mw1-audit-2026-12-10/`.
+- [x] **[MW1.2] Inicio.** 2026-12-10, `a82d022` y `ee27c1a` (merge `4ddb040`; PR #21
+  cerrado como integrado). Estante en la primera pantalla del teléfono; referencia de
+  escritorio 1920×1080 que achica póster y panel por debajo de 1000 px útiles; estado
+  vacío «Buscá la primera película que querés recordar»; CSS sin uso borrado
+  (decisiones del owner del 2026-12-10, 1, 6 y 8).
+- [x] **[MW1.3] Cáscara, contratapa, ficha y Administración.** 2026-12-10, `523778d` y
+  `b2c6ce6` (PR #20, merge `231327c`). Incluye el ítem 3.8: cierre visible de la
+  contratapa en todos los punteros, táctil y escritorio (decisión del owner del
+  2026-12-10, 2).
+- [x] **[MW1.3b] Colección.** 2026-12-10, `f820b01` (merge `6830e08`; PR #19 cerrado como
+  integrado).
+- [x] **[MW1.4] Bandeja.** 2026-12-10, `3cbbda4` (PR #17, merge `2d5fc2b`). Cierra el
+  traspaso de [MB2].
+- [x] **[MW1.5] Club, Bandeja y Administración en el mundo VHS.** 2026-12-11, `92083a9`
+  (PR #24, merge `016b83f`). Decisión del owner del 2026-12-10, 7. Las vistas
+  compartidas no suman datos.
+
+#### Charadas y sonido
+
+- [x] **Revisión de dificultad de charadas** (traspaso de [G2]). 2026-12-10, `04a0bdd`
+  (PR #13, merge `e44ec1f`). Lotes de 50, teclas 1–4 y flechas, deshacer el último y
+  reanudación desde el servidor.
+- [x] **[U9.1a], [U9.2] y [U9.3] Sonido opcional al seleccionar VHS (mecanismo).**
+  2026-12-10, `a3e1bb1` (PR #14, merge `351522a`). Preferencia por dispositivo en el menú,
+  apagado por defecto, seis muestras candidatas, Web Audio cargado al habilitar y sólo
+  ante un gesto. **La elección de muestras sigue pendiente** ([U9.1b] en `Backlog`), igual
+  que el gate [U9.4].
+
+#### Aceptación automatizada de la 0.11.0
+
+- [x] **Aceptación de la candidata.** 2026-12-11, sobre `6d1127c` con datos descartables.
+  Migración real 0.10.0 → 0.11.0 sin pérdida (foto idéntica antes y después), backup y
+  restauración en la misma ruta funcionan, privacidad owner/miembro respetada y consola
+  limpia. Sin bloqueantes funcionales. El único bloqueante, documental (changelog y guía
+  de Docker incoherentes sobre los esquemas: `instance.db` v28, catálogos v7, JSON v11),
+  se arregló en `bc4e96f`. Los defectos menores que ya venían de la 0.10.0 quedaron en
+  `Backlog` como [QA1]–[QA5]. No cubrió CI ni `check.sh` completo, que cierra el
+  coordinador.
 
 ### Cuenta y dispositivos (2026-10-05)
 
@@ -2884,6 +3069,11 @@ Playwright/unittest instala en `setUpClass`. No hay `ignore_errors`. Verificado 
 hallazgos sobre 139 archivos.
 2026-08-25, commit `07d8850`.
 
+**Nota 2026-12-11 (mypy local).** En la integración de las tandas del 2026-12-10/11, la
+caché incremental de mypy 1.20 dio 13 errores falsos en local que desaparecen sin caché.
+CI no usa caché, así que el gate no cambia; ante errores raros en local, repetir con
+`--no-incremental` (o borrando `.mypy_cache`) antes de corregir código.
+
 ### Frente: Privacidad e historial Git
 
 #### [S1] Decidir la purga del catalogo personal del historial
@@ -3620,7 +3810,7 @@ directamente de una sinopsis más completa. 6 tests en
 ### Frente: Inicio, búsqueda de alta y Club por personas (análisis 2026-10-21)
 
 **Estado:** IP1 e IP2 con dirección elegida el 2026-10-26 (concepto B, mostrador con un
-solo póster), implementados el 2026-10-27 (commits `413832f`, `c67f65e`, `41fdd93`, `3f88308`, `ff89435`, `2c8c3e6`). IP3 a IP6 siguen pendientes de decisión del owner. IP7 a IP9 (temas de FilmAffinity): análisis en [`docs/analisis/filmaffinity-topics-2026-10-27.md`](docs/analisis/filmaffinity-topics-2026-10-27.md), con preguntas abiertas.
+solo póster), implementados el 2026-10-27 (commits `413832f`, `c67f65e`, `41fdd93`, `3f88308`, `ff89435`, `2c8c3e6`). IP3 a IP8 cerrados el 2026-12-10/11 (ver «Tandas de revisión 2026-12-10/11» al principio de `Hecho`); sólo IP9 sigue abierta. IP7 a IP9 (temas de FilmAffinity): análisis en [`docs/analisis/filmaffinity-topics-2026-10-27.md`](docs/analisis/filmaffinity-topics-2026-10-27.md), con preguntas abiertas.
 Análisis: [`docs/analisis/inicio-busqueda-club-personas-2026-10-21.md`](docs/analisis/inicio-busqueda-club-personas-2026-10-21.md).
 Brief de IP1/IP2: [`docs/briefs/home-search-desk-v1.md`](docs/briefs/home-search-desk-v1.md); reemplaza §2.1 y §2.2 del análisis.
 Implementación en `feature/home-search-desk`: prompt por tareas y olas en [`docs/briefs/home-search-desk-v1-prompt.md`](docs/briefs/home-search-desk-v1-prompt.md). Recientes provisorios en `localStorage` (contrato C2).
@@ -3628,12 +3818,12 @@ Prefijo `[IP]` (Inicio y Personas). IP1 e IP2 no dependen del modelo de personas
 
 - [x] **[IP1] Inicio como mostrador con un solo póster.** Cierre: sin carrusel izquierdo, sin autoplay y sin tabla de programación tipo Winamp; buscador a la izquierda y un único póster a la derecha (sugerencia del día, Al azar U8 y consultas de Club/VHS); estante VHS en la mitad inferior; la programación diaria queda sólo como fuente de sugerencias y las instantáneas de Hoy/Ayer se conservan sin migrar; PRODUCT.md y DESIGN.md actualizados; pruebas JS y de navegador de Inicio actualizadas y en verde.
 - [x] **[IP2] Buscador de Inicio con desplegable y ampliación.** Cierre: con foco y campo vacío muestra recientes (5, borrables) y sugerencias (3 a 5); al escribir agrupa «En tu colección» y «Para agregar» (3 externos, desde 3 caracteres) usando el endpoint de U12, sin matching propio; estados «Ya la tenés», «+ Pendiente» (sólo exacta, sin duplicados posibles) y «Revisar» (nunca agrega desde Inicio); el póster sigue la fila resaltada; Enter sin selección amplía a `?view=catalog&mode=add&q=` y Atrás vuelve con la consulta; pegar un enlace reconocido devuelve un único resultado por id; `/` enfoca el buscador; pruebas de navegador de esos casos y revisión visual a 390/1280/1440/1920.
-- [ ] **[IP3] Modelo de persona por QID de Wikidata (backend).** Cierre: `instance.db` v26 con `people` y `derived_person_id`/`role`; los homónimos devuelven varios candidatos sin elegir; `domain/matching.py` sigue sin personas (prueba AST).
-- [ ] **[IP4] Filmografía como colección de Club.** Cierre: crear, seguir y refrescar sin mover ids de ítem; pertenencia por `catalog_membership`, nunca por créditos; payload sin `en_catalogo`, `_availability`, creador ni seguidores.
-- [ ] **[IP5] UI de personas (Obra | Persona, elección de homónimo, tarjeta en Club).** Cierre: prueba de navegador con dos homónimos que obligan a elegir, y mismo QID que reusa la colección existente.
-- [ ] **[IP6] Bajas, API v1 y Charadas.** Cierre: prueba de que dejar de seguir no toca el catálogo, `en_catalogo` ni las copias (casos a–d); `kind`/`person` en el OpenAPI; Charadas excluye personas; el backup incluye `people`.
-- [ ] **[IP7] Vista previa de un tema de FilmAffinity al pegar su URL.** Cierre: pegar una URL `movietopic.php?topic=ID` en el buscador de Inicio muestra una tarjeta de tema con título, cantidad listable y hasta 30 filas (título, año, director) con «Ya la tenés», «Te falta» o «Revisar» calculados con `catalog_membership` y el índice de U12, sin escribir catálogo ni colecciones; «Ver más» pide la página siguiente con tope de 90 fichas; un pedido por página con caché de 15 minutos y 429 anotado; el tema, su nombre y sus etiquetas no entran al matching; el parser vive en `external/filmaffinity.py` y falla con mensaje claro (formato cambiado, desafío, 429) en vez de devolver una lista vacía; `test_layering` verde; pruebas con respuestas grabadas (índice, página 1, página 2, vacío, 303, 429, formato roto) sin red real; la URL de `topics.php` y la de un tema se reconocen como «tema de FilmAffinity, no una obra» con enlace externo; PRODUCT.md y CHANGELOG actualizados.
-- [ ] **[IP8] Importar un tema de FilmAffinity como colección privada.** Cierre: desde la vista previa, el owner crea un borrador de importación de hasta 90 fichas (máximo 150) con ítems `filmaffinity:filmNNN` (título, año, `filmaffinity_url`), sin pósters, notas medias ni sinopsis; el borrador reutiliza vista previa, clasificación y «crear colección local privada»/«copiar faltantes» existentes; la colección declara el origen y la incompletitud («sin documentales ni obras sin nota») y enlaza al tema; nunca lleva `en_catalogo` ni `_availability`; una obra del catálogo con el mismo director y otro título queda `missing`; reimportar el mismo tema avisa y no fusiona; un 429 a mitad deja un borrador parcial marcado; publicarla en Club requiere acción explícita; pruebas sin red; CHANGELOG actualizado. Depende de IP7 y de las preguntas 1 a 4 del análisis.
+- [x] **[IP3] Modelo de persona por QID de Wikidata (backend).** 2026-12-10, `172395a`: identidad por Wikidata o TMDb e `instance.db` v27 (el v26 lo tomó [S1]); ver «Tandas de revisión 2026-12-10/11». Cierre: `instance.db` v26 con `people` y `derived_person_id`/`role`; los homónimos devuelven varios candidatos sin elegir; `domain/matching.py` sigue sin personas (prueba AST).
+- [x] **[IP4] Filmografía como colección de Club.** 2026-12-10, `a02d3db`. Cierre: crear, seguir y refrescar sin mover ids de ítem; pertenencia por `catalog_membership`, nunca por créditos; payload sin `en_catalogo`, `_availability`, creador ni seguidores.
+- [x] **[IP5] UI de personas (Obra | Persona, elección de homónimo, tarjeta en Club).** 2026-12-11, `4a23e98`; la mejora visual sigue en [IP5.1] (`Backlog`, 0.12.0). Cierre: prueba de navegador con dos homónimos que obligan a elegir, y mismo QID que reusa la colección existente.
+- [x] **[IP6] Bajas, API v1 y Charadas.** 2026-12-10, `1012e0f`; interruptor por colección en `467568e` (2026-12-11). Cierre: prueba de que dejar de seguir no toca el catálogo, `en_catalogo` ni las copias (casos a–d); `kind`/`person` en el OpenAPI; Charadas excluye personas; el backup incluye `people`.
+- [x] **[IP7] Vista previa de un tema de FilmAffinity al pegar su URL.** 2026-12-10, `aa90477` y `3160215`. Cierre: pegar una URL `movietopic.php?topic=ID` en el buscador de Inicio muestra una tarjeta de tema con título, cantidad listable y hasta 30 filas (título, año, director) con «Ya la tenés», «Te falta» o «Revisar» calculados con `catalog_membership` y el índice de U12, sin escribir catálogo ni colecciones; «Ver más» pide la página siguiente con tope de 90 fichas; un pedido por página con caché de 15 minutos y 429 anotado; el tema, su nombre y sus etiquetas no entran al matching; el parser vive en `external/filmaffinity.py` y falla con mensaje claro (formato cambiado, desafío, 429) en vez de devolver una lista vacía; `test_layering` verde; pruebas con respuestas grabadas (índice, página 1, página 2, vacío, 303, 429, formato roto) sin red real; la URL de `topics.php` y la de un tema se reconocen como «tema de FilmAffinity, no una obra» con enlace externo; PRODUCT.md y CHANGELOG actualizados.
+- [x] **[IP8] Importar un tema de FilmAffinity como colección privada.** 2026-12-10, `87587a7`. Cierre: desde la vista previa, el owner crea un borrador de importación de hasta 90 fichas (máximo 150) con ítems `filmaffinity:filmNNN` (título, año, `filmaffinity_url`), sin pósters, notas medias ni sinopsis; el borrador reutiliza vista previa, clasificación y «crear colección local privada»/«copiar faltantes» existentes; la colección declara el origen y la incompletitud («sin documentales ni obras sin nota») y enlaza al tema; nunca lleva `en_catalogo` ni `_availability`; una obra del catálogo con el mismo director y otro título queda `missing`; reimportar el mismo tema avisa y no fusiona; un 429 a mitad deja un borrador parcial marcado; publicarla en Club requiere acción explícita; pruebas sin red; CHANGELOG actualizado. Depende de IP7 y de las preguntas 1 a 4 del análisis.
 - [ ] **[IP9] Índice de temas de FilmAffinity como sugerencias (opcional).** Cierre: un estante con temas tomados de `topics.php` (un pedido, caché de 24 h) enlaza a la vista previa de IP7; sin copia estática de los 489 temas en el repo; el nombre de un tema nunca decide identidad; fixture del índice grabado sin red. Depende de IP7 y de la pregunta 9.
 
 Decisiones del owner del 2026-10-26: se quita el carrusel izquierdo y queda sólo «Tu
@@ -3645,7 +3835,7 @@ Abiertas en IP2, no bloquean (ver brief): dónde se guardan los recientes (servi
 usuario o `localStorage`), costo de fuentes externas mientras se escribe, y rol de los
 botones «Buscar»/«Agregar» de la cabecera global.
 
-Preguntas del owner que bloquean:
+Preguntas del owner que bloqueaban IP3, respondidas por decisión del owner del 2026-12-10: cualquier miembro activo puede agregar personas y la colección no muestra quién la agregó; la identidad es Wikidata **o** TMDb, nunca el nombre.
 
 - (bloquea IP3) ¿Quién agrega personas: cualquier miembro o sólo el owner? ¿Se oculta quién la agregó?
 - (bloquea IP3) ¿Wikidata (QID) es la única identidad de persona, con TMDb vinculado sólo vía P4985?
