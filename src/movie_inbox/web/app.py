@@ -123,6 +123,7 @@ from movie_inbox.web.routers import (
     device_auth,
     device_catalog,
     device_charades,
+    device_handoff,
     home,
     images,
     imports,
@@ -624,6 +625,7 @@ def create_app(config: ViewerConfig) -> FastAPI:
     app.include_router(search.router)
     app.include_router(pairing.router)
     app.include_router(device_auth.router)
+    app.include_router(device_handoff.router)
     app.include_router(device_catalog.router)
     app.include_router(device_charades.router)
     app.include_router(public_presentations.router)

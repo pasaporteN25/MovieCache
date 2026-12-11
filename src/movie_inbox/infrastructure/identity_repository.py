@@ -30,7 +30,7 @@ from movie_inbox.domain.identity import (
 )
 from movie_inbox.domain.privacy import ItemPrivacyOverride, PrivacyPreferences
 
-INSTANCE_SCHEMA_VERSION = 25
+INSTANCE_SCHEMA_VERSION = 26
 INSTANCE_SCHEMA_V1 = """
 CREATE TABLE instance_migrations (
     version INTEGER PRIMARY KEY,
@@ -542,6 +542,33 @@ CREATE TABLE identity_resolution_misses (
 );
 """
 
+# [S1]: a phone that already holds a device session opens the web inside its
+# shell without a second login. It asks for a one-time code with its bearer
+# token and trades the code for an ordinary web cookie, whose row names the
+# device session it came from. Both links are real foreign keys with ON DELETE
+# CASCADE, so every way a device session ends -- revoked from "Mis
+# dispositivos", logged out, swept on expiry, or wiped by a password change --
+# takes its web session and its unspent codes with it, without each of those
+# paths having to remember to. A column added by ALTER TABLE may only carry a
+# REFERENCES clause with a NULL default, which is also what "not a handed-off
+# session" means here.
+INSTANCE_SCHEMA_V26 = """
+ALTER TABLE sessions ADD COLUMN device_session_id TEXT
+    REFERENCES device_sessions(session_id) ON DELETE CASCADE;
+CREATE INDEX ix_sessions_device_session ON sessions(device_session_id);
+
+CREATE TABLE device_web_handoffs (
+    code_hash TEXT PRIMARY KEY,
+    device_session_id TEXT NOT NULL
+        REFERENCES device_sessions(session_id) ON DELETE CASCADE,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL,
+    redeemed_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX ix_device_web_handoffs_device ON device_web_handoffs(device_session_id);
+CREATE INDEX ix_device_web_handoffs_expiry ON device_web_handoffs(expires_at);
+"""
+
 INSTANCE_MIGRATIONS = {
     2: ("privacy preferences and reversible member archives", INSTANCE_SCHEMA_V2),
     3: ("curated collections and local follows", INSTANCE_SCHEMA_V3),
@@ -567,6 +594,7 @@ INSTANCE_MIGRATIONS = {
     23: ("the record of works removed from a catalogue", INSTANCE_SCHEMA_V23),
     24: ("a durable id per catalogue source", INSTANCE_SCHEMA_V24),
     25: ("wikipedia articles without a wikidata id", INSTANCE_SCHEMA_V25),
+    26: ("web sessions handed off from a device die with it", INSTANCE_SCHEMA_V26),
 }
 
 
@@ -1234,15 +1262,25 @@ class SqliteIdentityRepository:
             try:
                 with closing(self._connect()) as connection:
                     self._initialize(connection)
+                    # [S1]: a session handed off from a phone is only as alive as
+                    # that phone's session. The cascade removes it when the phone's
+                    # row goes; this also refuses it while an expired phone row
+                    # waits to be swept.
                     row = connection.execute(
                         """SELECT
                             users.*,
                             sessions.expires_at AS session_expires_at
                         FROM sessions
                         JOIN users ON users.id = sessions.user_id
+                        LEFT JOIN device_sessions
+                            ON device_sessions.session_id = sessions.device_session_id
                         WHERE sessions.token_hash = ? AND sessions.expires_at > ?
-                            AND users.active = 1""",
-                        (token_hash, now),
+                            AND users.active = 1
+                            AND (
+                                sessions.device_session_id IS NULL
+                                OR device_sessions.refresh_expires_at > ?
+                            )""",
+                        (token_hash, now, now),
                     ).fetchone()
                     if row is None:
                         connection.execute(
@@ -1760,6 +1798,133 @@ class SqliteIdentityRepository:
                     f"Cannot purge pairing tickets in: {self.path}"
                 ) from error
         return removed
+
+    def save_web_handoff(
+        self,
+        code_hash: str,
+        access_token_hash: str,
+        created_at: int,
+        expires_at: int,
+    ) -> bool:
+        """Store a handoff code for the device session holding `access_token_hash`.
+
+        Only the hash is written, as with every other credential here. A device
+        keeps at most one unspent code: minting a new one discards the previous,
+        so a code the phone lost cannot linger until it expires. Returns False
+        when that access token no longer names a live session of an account
+        that may sign in -- the caller answers as for any invalid token.
+        """
+
+        moment = int(created_at)
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    self._initialize(connection)
+                    connection.execute("BEGIN IMMEDIATE")
+                    connection.execute(
+                        "DELETE FROM device_web_handoffs WHERE expires_at <= ?", (moment,)
+                    )
+                    row = connection.execute(
+                        """SELECT device_sessions.session_id
+                        FROM device_sessions
+                        JOIN users ON users.id = device_sessions.user_id
+                        WHERE device_sessions.access_token_hash = ?
+                            AND device_sessions.access_expires_at > ?
+                            AND device_sessions.refresh_expires_at > ?
+                            AND users.active = 1
+                            AND users.must_change_password = 0""",
+                        (access_token_hash, moment, moment),
+                    ).fetchone()
+                    if row is None:
+                        connection.rollback()
+                        return False
+                    device_session_id = str(row["session_id"])
+                    connection.execute(
+                        """DELETE FROM device_web_handoffs
+                        WHERE device_session_id = ? AND redeemed_at = 0""",
+                        (device_session_id,),
+                    )
+                    connection.execute(
+                        """INSERT INTO device_web_handoffs(
+                            code_hash, device_session_id, created_at, expires_at, redeemed_at
+                        ) VALUES (?, ?, ?, ?, 0)""",
+                        (code_hash, device_session_id, moment, int(expires_at)),
+                    )
+                    connection.commit()
+                    return True
+            except sqlite3.Error as error:
+                raise IdentityRepositoryError(
+                    f"Cannot store a web handoff code in: {self.path}"
+                ) from error
+
+    def redeem_web_handoff(
+        self,
+        code_hash: str,
+        session_token_hash: str,
+        now: int,
+        session_expires_at: int,
+    ) -> AuthenticatedIdentity | None:
+        """Spend a handoff code and open a web session tied to its device session.
+
+        Spending, checking and opening are one transaction. The spend is the
+        guarded UPDATE, as for pairing tickets, so two redemptions of the same
+        code cannot both win. A code whose device session or account changed
+        since it was minted is still spent -- the safe direction -- and opens
+        nothing.
+        """
+
+        moment = int(now)
+        with self._thread_lock:
+            try:
+                with closing(self._connect()) as connection:
+                    self._initialize(connection)
+                    connection.execute("BEGIN IMMEDIATE")
+                    cursor = connection.execute(
+                        """UPDATE device_web_handoffs SET redeemed_at = ?
+                        WHERE code_hash = ? AND redeemed_at = 0 AND expires_at > ?""",
+                        (moment, code_hash, moment),
+                    )
+                    if not cursor.rowcount:
+                        connection.rollback()
+                        return None
+                    row = connection.execute(
+                        """SELECT users.*, device_sessions.session_id AS device_session_id
+                        FROM device_web_handoffs
+                        JOIN device_sessions
+                            ON device_sessions.session_id = device_web_handoffs.device_session_id
+                        JOIN users ON users.id = device_sessions.user_id
+                        WHERE device_web_handoffs.code_hash = ?
+                            AND device_sessions.refresh_expires_at > ?
+                            AND users.active = 1
+                            AND users.must_change_password = 0""",
+                        (code_hash, moment),
+                    ).fetchone()
+                    user = _user(row) if row is not None else None
+                    catalog = self._catalog(connection, user.id) if user is not None else None
+                    if row is None or user is None or catalog is None:
+                        connection.commit()
+                        return None
+                    connection.execute("DELETE FROM sessions WHERE expires_at <= ?", (moment,))
+                    connection.execute(
+                        """INSERT INTO sessions(
+                            token_hash, user_id, created_at, expires_at, last_seen_at,
+                            device_session_id
+                        ) VALUES (?, ?, ?, ?, ?, ?)""",
+                        (
+                            session_token_hash,
+                            user.id,
+                            moment,
+                            int(session_expires_at),
+                            moment,
+                            str(row["device_session_id"]),
+                        ),
+                    )
+                    connection.commit()
+                    return AuthenticatedIdentity(user, catalog, int(session_expires_at))
+            except sqlite3.Error as error:
+                raise IdentityRepositoryError(
+                    f"Cannot redeem a web handoff code in: {self.path}"
+                ) from error
 
     def instance_secret(self, name: str) -> str:
         """A stable per-instance secret, created once and kept.

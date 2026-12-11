@@ -92,3 +92,23 @@ lectura/paginación/búsqueda local, disponibilidad resumida y `PATCH` idempoten
 estado personal. Las pruebas HTTP verifican el contrato contra una instancia real. A2
 puede consumir solo una versión de A1 cerrada y no debe usar los endpoints web
 históricos como atajo.
+
+## Enmienda del 2026-12-10: traspaso de la sesión de dispositivo a la web [S1]
+
+Decisión del owner. El cliente Android muestra la web dentro de un `WebView`, que
+necesita la cookie y no el Bearer. Para que el teléfono se loguee una sola vez,
+`POST /api/v1/auth/web-handoff` (autenticado con el access token) emite un código
+aleatorio de un solo uso, de 60 segundos como máximo y guardado sólo como hash. El
+`WebView` lo canjea navegando con un POST de formulario a `/auth/device-handoff`
+(código en el cuerpo, nunca en la URL ni en un log) y recibe la cookie web normal, con
+los mismos atributos que el login.
+
+Esa cookie es **hija** de la sesión de dispositivo: revocar el teléfono (Mis
+dispositivos, `DELETE /api/v1/auth/session`, cambio de contraseña o vencimiento) la
+corta también; cerrar sesión en la web corta sólo la cookie. Así se acota lo dicho
+arriba: revocar un dispositivo sigue sin afectar las sesiones web abiertas con
+contraseña ni a otros dispositivos, pero sí las que ese dispositivo abrió. La ruta de
+canje no lleva `X-Movie-Inbox-Token` (un `postUrl` no manda cabeceras): la defensa
+contra un POST de otro sitio es `Sec-Fetch-Site` más `Origin`. Toda negativa
+(código desconocido, usado, vencido, de un teléfono revocado, o demasiados intentos)
+redirige a `/login` sin cookie. El contrato está en el OpenAPI (`createWebHandoff`).

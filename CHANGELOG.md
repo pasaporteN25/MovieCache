@@ -8,7 +8,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v26 apenas se
   abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
   cambian de formato.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
@@ -17,6 +17,15 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Agregado
 
+- El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
+  pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
+  como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`
+  por la cookie web normal. Esa cookie depende del teléfono: revocarlo en «Mis
+  dispositivos», cerrar su sesión o cambiar la contraseña la corta; cerrar sesión en la
+  web no desapareja el teléfono. El código nunca va en la URL ni en un log; un código
+  usado, vencido o de un teléfono revocado lleva a `/login`, con el mismo límite de
+  intentos que el login, y un POST disparado desde otro sitio se rechaza. `instance.db`
+  pasa al esquema v26.
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %
   más grande, que sigue la fila resaltada; se quitaron el carrusel, el autoplay, la tabla
