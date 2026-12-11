@@ -397,6 +397,35 @@ class SqlitePeopleRepository:
                         (alias, keep.id, now),
                     )
 
+    def retire_person_collection(self, collection_id: str) -> str:
+        """[IP6] Delete with no followers; otherwise only unpublish.
+
+        Unpublished, nobody reads it (it has no owner to see it either) and the
+        follow rows wait, so asking for the same person again brings it back
+        with them. Neither path touches any catalogue.
+        """
+
+        with self._write("Cannot retire person collection") as connection:
+            exists = connection.execute(
+                "SELECT 1 FROM curated_collections WHERE id = ? AND derived_person_id IS NOT NULL",
+                (collection_id,),
+            ).fetchone()
+            if exists is None:
+                return "not_found"
+            (followers,) = connection.execute(
+                "SELECT COUNT(*) FROM collection_follows WHERE collection_id = ?",
+                (collection_id,),
+            ).fetchone()
+            if int(followers) == 0:
+                connection.execute("DELETE FROM curated_collections WHERE id = ?", (collection_id,))
+                return "deleted"
+            connection.execute(
+                """UPDATE curated_collections SET visibility = 'private', updated_at = ?
+                WHERE id = ?""",
+                (_utc_now(), collection_id),
+            )
+            return "unpublished"
+
     @contextmanager
     def _read(self, message: str) -> Iterator[sqlite3.Connection]:
         with self._thread_lock:

@@ -90,6 +90,10 @@ class PeopleRepository(Protocol):
         self, keep_id: str, drop_id: str, merged_items: Mapping[str, Sequence[CollectionItem]]
     ) -> None: ...
 
+    def retire_person_collection(self, collection_id: str) -> str:
+        """`deleted`, `unpublished` or `not_found`."""
+        ...
+
 
 class WikidataPeopleSource(Protocol):
     def search_people(self, query: str, *, limit: int) -> list[PersonCandidate]:

@@ -101,16 +101,21 @@ def follow_collection(
     collection_service = request.app.state.collection_service
     if not isinstance(body.get("following"), bool):
         return error_response("following_must_be_boolean", 400)
+    following = bool(body["following"])
     try:
+        rows = None
+        if not following:
+            # Read only, to count the copies that stay: unfollowing writes
+            # nothing to the catalogue [IP6].
+            catalog = SessionCatalog.from_identity(request.app.state.viewer_config, identity)
+            rows = load_items(catalog.config.patterns)
         return JSONResponse(
-            collection_service.set_following(
-                identity.user.id,
-                collection_id,
-                bool(body["following"]),
-            )
+            collection_service.set_following(identity.user.id, collection_id, following, rows)
         )
     except CollectionNotFound:
         return error_response("collection_not_found", 404)
+    except CatalogRepositoryError as error:
+        return repository_error_response(error)
     except CollectionRepositoryError:
         return error_response("collection_store_unavailable", 503)
 

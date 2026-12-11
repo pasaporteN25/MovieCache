@@ -72,16 +72,41 @@ class CollectionService:
             "items": rows,
         }
 
-    def set_following(self, user_id: str, collection_id: str, following: bool) -> dict[str, Any]:
+    def set_following(
+        self,
+        user_id: str,
+        collection_id: str,
+        following: bool,
+        catalog_items: list[Mapping[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """Follow or unfollow: one row in `collection_follows`, nothing else.
+
+        [IP6] Unfollowing never touches the catalogue, its copies, their
+        `collection_sources`, `en_catalogo` or personal state. `kept_copies`
+        says how many works copied from this collection stay in the viewer's
+        catalogue, so the client can say so after the fact.
+        """
+
         self._require_collection(user_id, collection_id)
         changed = self.repository.set_following(user_id, collection_id, following)
         collection = self._require_collection(user_id, collection_id)
-        return {
+        result: dict[str, Any] = {
             "ok": True,
             "reason": "followed" if following else "unfollowed",
             "changed": changed,
             "collection": self._summary(collection),
         }
+        if not following and catalog_items is not None:
+            result["kept_copies"] = sum(
+                1
+                for item in catalog_items
+                if any(
+                    isinstance(source, Mapping)
+                    and str(source.get("collection_id") or "") == collection_id
+                    for source in item.get("collection_sources") or []
+                )
+            )
+        return result
 
     def add_to_catalog(
         self,

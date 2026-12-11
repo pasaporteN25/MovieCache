@@ -34,6 +34,7 @@ from movie_inbox.application.removal_repository import RemovalRepositoryError
 from movie_inbox.application.repository import CatalogRepositoryError
 from movie_inbox.application.search_service import search_catalog_items
 from movie_inbox.application.streaming_repository import StreamingRepositoryError
+from movie_inbox.domain.collections import CuratedCollection
 from movie_inbox.domain.identity import AuthenticatedIdentity
 from movie_inbox.domain.imdb_dataset import IMDB_ATTRIBUTION_NOTICE
 from movie_inbox.domain.removals import RemovedWork
@@ -237,6 +238,10 @@ def list_followed_collections(
                     "description": collection.description,
                     "updated_at": collection.updated_at,
                     "count": len(collection.items),
+                    # [IP6] Additive: what kind of list this is, and for a
+                    # person's filmography whose it is. Never who added it.
+                    "kind": collection.kind,
+                    "person": _collection_person(collection),
                 }
                 for collection in collections
             ]
@@ -892,6 +897,18 @@ def _opaque_id(secret: bytes, namespace: str, value: str) -> str:
     message = "\x1f".join((namespace, value)).encode("utf-8")
     digest = hmac.new(secret, message, hashlib.sha256).digest()[:24]
     return base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+
+def _collection_person(collection: CuratedCollection) -> dict[str, Any] | None:
+    person = collection.person
+    if person is None:
+        return None
+    return {
+        "name": person.name,
+        "role": collection.derived_person_role,
+        "wikidata_id": person.wikidata_id or None,
+        "tmdb_person_id": person.tmdb_person_id or None,
+    }
 
 
 def _collection_item_payload(item: Mapping[str, Any]) -> dict[str, Any]:

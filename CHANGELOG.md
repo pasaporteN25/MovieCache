@@ -40,6 +40,17 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   15 minutos por persona) nunca cambia el id de una obra ni saca las que la fuente dejó
   de listar: las marca y el owner decide si quitarlas. El owner también puede unir dos
   personas que resultaron ser la misma; los seguidores pasan a la que queda.
+- Bajas, API de dispositivos y Charadas para las colecciones de personas [IP6]. Dejar de
+  seguir una colección sigue borrando sólo tu seguimiento: no toca tu catálogo, las
+  obras que copiaste de ahí (que conservan de dónde vinieron), su `en_catalogo` ni tu
+  estado personal, y ahora la respuesta dice cuántas copias se quedan (`kept_copies`).
+  El owner puede retirar una colección de persona (`DELETE
+  /api/people/collections/{id}`): se borra si nadie la sigue y, si alguien la sigue, se
+  despublica; pedir de nuevo esa persona la vuelve a publicar con sus seguidores.
+  `/api/v1/collections` agrega `kind` (`curated`, `library` o `person`) y, para
+  personas, `person` (nombre, rol e ids), sin decir quién la agregó ni quién la sigue;
+  el contrato OpenAPI lo documenta. Charadas no usa colecciones de personas. El backup
+  de la instancia incluye las personas, sus alias y sus casos.
 - El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
   pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
   como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`

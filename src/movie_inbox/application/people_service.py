@@ -321,6 +321,14 @@ class PeopleService:
         )
         return {"removed": removed, "collection": collection_summary(saved)}
 
+    def retire_collection(self, collection_id: str) -> dict[str, Any]:
+        """[IP6] The owner removes a person collection from the instance."""
+
+        outcome = self.repository.retire_person_collection(str(collection_id or ""))
+        if outcome == "not_found":
+            raise PersonCollectionNotFound("Person collection was not found")
+        return {"outcome": outcome}
+
     def merge_case(self, case_id: str) -> dict[str, Any]:
         """[IP3 case] The owner says the two rows are one person: fold them."""
 

@@ -143,6 +143,25 @@ def drop_missing_items(
     return JSONResponse({"ok": True, **result})
 
 
+@router.delete("/api/people/collections/{collection_id}")
+def retire_person_collection(
+    collection_id: str,
+    request: Request,
+    _: dict[str, Any] = Depends(authorized_json),
+) -> JSONResponse:
+    """[IP6] Owner only. Deleted when nobody follows it, unpublished otherwise.
+
+    Never touches a catalogue: works copied from it stay where they are.
+    """
+
+    require_owner(request)
+    try:
+        result = request.app.state.people_service.retire_collection(collection_id)
+    except Exception as error:
+        return _people_error(error)
+    return JSONResponse({"ok": True, **result})
+
+
 @router.post("/api/people/cases/{case_id}/merge")
 def merge_people(
     case_id: str,
