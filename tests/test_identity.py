@@ -352,6 +352,7 @@ class IdentityTests(unittest.TestCase):
                     CREATE TABLE library_scan_runs (id TEXT PRIMARY KEY);
                     CREATE TABLE media_libraries (id TEXT PRIMARY KEY);
                     CREATE TABLE curated_collections (id TEXT PRIMARY KEY);
+                    CREATE TABLE curated_collection_items (collection_id TEXT NOT NULL);
                     CREATE TABLE import_drafts (id TEXT PRIMARY KEY);
                     CREATE TABLE catalog_sources (catalog_id TEXT NOT NULL);
                     CREATE TABLE archived_catalog_sources (archive_id TEXT NOT NULL);

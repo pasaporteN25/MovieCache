@@ -8,15 +8,25 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v26 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos (JSON y `movie-inbox.db`) no
-  cambian de formato.
+- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v27 apenas se
+  abre, y la 0.10.0 se niega a abrirlo después. La v27 agrega las personas (directores y
+  reparto) [IP3]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
 
 ### Agregado
 
+- Personas como identidad de la instancia, sólo del lado del servidor [IP3]: una persona
+  se nombra únicamente por un id declarado, el de Wikidata (`wikidata:Q…`) o, si la
+  instancia tiene token de TMDb y Wikidata no la conoce, el de TMDb (`tmdb-person:N`).
+  Nunca se une ni se vincula a nadie por nombre, descripción o fecha. `GET
+  /api/people/search?q=…&role=director|cast` devuelve todos los homónimos con
+  descripción, años, imagen y algunas obras conocidas, y no elige ninguno. Si Wikidata
+  después declara el id de TMDb de una persona que sólo tenía TMDb, adopta el de
+  Wikidata y guarda el anterior como alias. Si quedan dos personas que resultan ser la
+  misma (o Wikidata redirige un id a otro que ya existe), no se fusionan solas: quedan
+  como caso para el owner en `GET /api/people/cases`.
 - El teléfono se loguea una sola vez [S1]: con su sesión de dispositivo, la app Android
   pide `POST /api/v1/auth/web-handoff` un código de un solo uso (60 s, guardado sólo
   como hash) y su `WebView` lo canjea con un POST de formulario a `/auth/device-handoff`

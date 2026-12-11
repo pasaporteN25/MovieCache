@@ -243,7 +243,7 @@ class WebHandoffMigrationTests(unittest.TestCase):
                     "SELECT COUNT(*) FROM pragma_foreign_key_check"
                 ).fetchone()
             self.assertEqual(version, INSTANCE_SCHEMA_VERSION)
-            self.assertEqual(INSTANCE_SCHEMA_VERSION, 26)
+            self.assertGreaterEqual(INSTANCE_SCHEMA_VERSION, 26)
             self.assertIsNone(parent, "a password login is nobody's child")
             self.assertEqual(violations, 0)
 

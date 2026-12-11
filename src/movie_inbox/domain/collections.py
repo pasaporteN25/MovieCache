@@ -8,6 +8,7 @@ from typing import Any
 
 from movie_inbox.domain.catalog import normalize_item
 from movie_inbox.domain.normalization import normalize_search_text
+from movie_inbox.domain.people import PERSON_ROLES, Person
 from movie_inbox.domain.privacy import SHARED_CATALOG_FIELDS
 
 COLLECTION_VISIBILITIES = {"private", "published"}
@@ -29,6 +30,10 @@ class CollectionItem:
     id: str
     position: int
     item: dict[str, Any]
+    # [IP4] Set when a refreshed filmography no longer lists this work. The
+    # item stays -- an upstream that forgets a film is not a reason to take it
+    # from people reading the list -- and the owner decides.
+    upstream_missing_since: str = ""
 
 
 @dataclass(frozen=True)
@@ -55,6 +60,13 @@ class CuratedCollection:
     # unsupported recreate-table migration) -- this field, not source_kind, is
     # the real discriminator for "this collection is library-derived."
     derived_library_id: str = ""
+    # [IP3] Set only for a person's filmography in one role. Same reasoning as
+    # derived_library_id: the discriminator lives in its own column. Such a
+    # collection belongs to the instance, so owner_user_id is empty and the
+    # member who added it is not recorded anywhere.
+    derived_person_id: str = ""
+    derived_person_role: str = ""
+    person: Person | None = None
 
     def __post_init__(self) -> None:
         if self.visibility not in COLLECTION_VISIBILITIES:
@@ -63,6 +75,20 @@ class CuratedCollection:
             raise ValueError(f"Invalid collection source: {self.source_kind}")
         if not self.id or not self.slug or not self.title.strip():
             raise ValueError("A collection requires an id, slug and title")
+        if bool(self.derived_person_id) != bool(self.derived_person_role):
+            raise ValueError("A person collection needs both a person and a role")
+        if self.derived_person_role and self.derived_person_role not in PERSON_ROLES:
+            raise ValueError(f"Invalid person role: {self.derived_person_role}")
+
+    @property
+    def kind(self) -> str:
+        """`person`, `library` or `curated`: what a client may say about its origin."""
+
+        if self.derived_person_id:
+            return "person"
+        if self.derived_library_id:
+            return "library"
+        return "curated"
 
 
 def normalize_collection_item(value: Mapping[str, Any]) -> dict[str, Any]:
