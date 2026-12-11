@@ -889,3 +889,7 @@ input,
         }
         body:has(#homeView:not([hidden])) h1 { font-size: clamp(32px, 2.5vw, 38px); }
 }
+
+.library-sound-settings { display: grid; gap: .4rem; padding: .6rem; border-block: 1px solid currentColor; }
+.library-sound-settings label, .library-sound-settings small { font-size: var(--text-meta); }
+.library-sound-settings select { width: 100%; }

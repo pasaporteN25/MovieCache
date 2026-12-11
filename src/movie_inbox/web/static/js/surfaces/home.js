@@ -1,3 +1,4 @@
+import { librarySound } from "../core/library-sound.js";
 import { cachedImageSrc, posterVariant } from "../core/card.js";
 import { editorialRevision, loadCatalog, setEditorialRevision } from "../core/catalog-data.js";
 import { detailLinks, drawerPoster, factsPanel, openDetail } from "../core/detail.js";
@@ -418,6 +419,7 @@ import { mountHomeSearch } from "./home-search.js";
         const entries = Array.isArray(section?.items) ? section.items : [];
         const index = entries.findIndex((entry, candidateIndex) => entryKey(entry, candidateIndex) === key);
         if (index < 0) return;
+        const changed = selectionSource !== `shelf:${sectionId}` || selectedEntryKey !== key;
         cancelPendingHomeDate();
         // A deliberate VHS selection programs its editorial subset, never the
         // whole associated collection, and leaves the daily poster independent.
@@ -436,6 +438,7 @@ import { mountHomeSearch } from "./home-search.js";
           const selectedSpine = fields.homeSections.querySelector(`[data-click="home-shelf-select"][data-section-id="${CSS.escape(sectionId)}"][data-entry-index="${index}"]`);
           selectedSpine?.focus({ preventScroll: true });
         }
+        return changed;
       }
 
       // U8: the random VHS consults its result; the table keeps its own source.
@@ -464,7 +467,7 @@ import { mountHomeSearch } from "./home-search.js";
         else if (event.key in offsets) nextIndex = (nextIndex + offsets[event.key] + entries.length) % entries.length;
         else return;
         event.preventDefault();
-        selectHomeShelfEntry(sectionId, entryKey(entries[nextIndex], nextIndex), true);
+        if (selectHomeShelfEntry(sectionId, entryKey(entries[nextIndex], nextIndex), true)) librarySound.play("selection", event);
       }
 
       export function nonEmptyHomeSections() {

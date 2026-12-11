@@ -34,6 +34,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   pantalla permite administrar la clave sin mostrar su valor y advierte cuando la conexión
   no permite guardarla.
 - El owner puede repartir las obras pendientes de Charadas en cuatro dificultades, con teclado o pantalla táctil, avance guardado y deshacer la última decisión.
+- Sonidos opcionales para seleccionar VHS y abrir fichas, apagados por defecto y configurables por dispositivo desde el menú. Las muestras son provisorias para comparación.
 
 - Inicio es ahora un mostrador de búsqueda [IP1/IP2/IP3]: un buscador con desplegable
   (recientes, sugerencias, «En tu colección» y «Para agregar») y un único póster, un 20 %

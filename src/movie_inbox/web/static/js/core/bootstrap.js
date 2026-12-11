@@ -1,5 +1,6 @@
 import { handleApiKeySubmit, handleApiKeyClick } from "../surfaces/admin-api-keys.js";
 import { initializeCharadesReview } from "../surfaces/charades-review.js";
+import { initializeLibrarySound, librarySound } from "./library-sound.js";
 import { initializeDevices } from "../surfaces/account-devices.js";
 import { handlePosterError, handlePosterLoad } from "./card.js";
 import { handleBackCoverImageError, handleBackCoverImageLoad } from "./back-cover-images.js";
@@ -68,19 +69,19 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
           "save-editor": saveEditorChanges,
           "open-detail": () => openDetailFromTrigger(target, id),
           "open-shared-detail": () => openSharedDetail(id),
-          "open-home-collection-detail": () => openHomeCollectionDetail(target.dataset.key || "", target.dataset.source || ""),
+          "open-home-collection-detail": () => { librarySound.play("opening", event); openHomeCollectionDetail(target.dataset.key || "", target.dataset.source || ""); },
           "open-collection": () => openCollection(id),
           "toggle-collection-follow": () => toggleCollectionFollow(id),
           "add-collection-item": () => addCollectionItems([id]),
           "add-home-collection-item": () => addHomeCollectionItem(target.dataset.collectionId || "", id, target),
           "open-home-collection": () => goToHomeCollection(target.dataset.collectionId || id),
           "home-section-action": () => activateHomeSection(target.dataset.sectionId || ""),
-          "home-shelf-select": () => selectHomeShelfEntry(target.dataset.sectionId || "", target.dataset.entryKey || "", true),
+          "home-shelf-select": () => { if (selectHomeShelfEntry(target.dataset.sectionId || "", target.dataset.entryKey || "", true)) librarySound.play("selection", event); },
           "home-category-select": () => selectHomeCategory(target.dataset.sectionId || "", true),
           "home-shelf-scroll": () => scrollHomeFurniture(target.dataset.direction || "next"),
           "home-shelf-activate": () => activateHomeShelf(target.dataset.sectionId || "", true),
           "home-programming-return": () => returnHomeProgramming(true),
-          "open-detail-with-case-transition": () => openDetailWithCaseTransition(target, id),
+          "open-detail-with-case-transition": () => { if (target.closest("#homeView")) librarySound.play("opening", event); openDetailWithCaseTransition(target, id); },
           "home-empty-import": goToImports,
           "home-empty-club": goToClub,
           "refresh-home": refreshEditorialHome,
@@ -408,3 +409,5 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       window.closeDetail = closeDetail;
       window.openSearchDescription = openSearchDescription;
       window.getHomePlaybackState = getHomePlaybackState;
+
+initializeLibrarySound();
