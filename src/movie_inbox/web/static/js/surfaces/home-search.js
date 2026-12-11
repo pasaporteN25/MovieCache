@@ -102,10 +102,11 @@ export function toPreviewEntry(item, extra = {}) {
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function thumb(image) {
-  return image
-    ? `<img class="hs-thumb" src="/image-cache?url=${encodeURIComponent(image)}" alt="" loading="lazy" decoding="async">`
-    : `<span class="hs-thumb hs-thumb-empty" aria-hidden="true"></span>`;
+function thumb(image, fallbackTitle = null) {
+  if (image) return `<img class="hs-thumb" src="/image-cache?url=${encodeURIComponent(image)}" alt="" loading="lazy" decoding="async">`;
+  const [initial = "?"] = String(fallbackTitle ?? "").trim();
+  const plate = fallbackTitle === null ? "" : ` data-initial="${escapeHtml(initial)}"`;
+  return `<span class="hs-thumb hs-thumb-empty" aria-hidden="true"${plate}></span>`;
 }
 
 // `/` enfoca el buscador salvo que el foco ya esté escribiendo en otro campo.
@@ -253,9 +254,10 @@ export function mountHomeSearch(container, options = {}) {
     }
     if (row.kind === "external") {
       const r = row.result;
+      const title = titleOf(r);
       const state = rowStateFor(r, overrides.get(externalKey(r)));
       const note = messages.get(externalKey(r));
-      return `<div ${base} data-state="${state}">${thumb(imageOf(r))}<span class="hs-text"><strong>${escapeHtml(titleOf(r))}</strong>${r.year ? ` <span class="hs-meta">${escapeHtml(r.year)}</span>` : ""}
+      return `<div ${base} data-state="${state}">${thumb(imageOf(r), title)}<span class="hs-text"><strong>${escapeHtml(title)}</strong>${r.year ? ` <span class="hs-meta">${escapeHtml(r.year)}</span>` : ""}
         <span class="hs-source">${escapeHtml(sourceLabel(r))}</span>${note ? `<span class="hs-note">${escapeHtml(note)}</span>` : ""}</span>
         <span class="hs-state hs-state-${state}">${STATE_LABELS[state]}</span></div>`;
     }
