@@ -39,6 +39,8 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Cambiado
 
+- Bandeja adapta sus pestañas y filtros a pantallas chicas, agrupa el mantenimiento y mejora la legibilidad de los casos.
+
 - Colección reúne los filtros en un panel superpuesto. Podés preparar una selección
   y aplicarla al confirmar; cancelar conserva la estantería VHS y sus filtros. En
   móvil el panel ocupa la pantalla y mantiene visible la confirmación.
