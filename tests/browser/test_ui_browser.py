@@ -597,7 +597,7 @@ class BrowserInterfaceTests(unittest.TestCase):
         self.assertTrue(page.locator(".spotlight-stage.is-empty").is_visible())
         self.assertEqual(page.locator("#homeConsultation").inner_text().strip(), "")
         self.assertEqual(
-            page.locator("#homeSearchSlot label").inner_text(),
+            page.locator("#homeSearchSlot label.hs-label").inner_text(),
             "Buscá la primera película que querés recordar",
         )
         self.assertEqual(page.locator("[data-playlist-entry]").count(), 0)

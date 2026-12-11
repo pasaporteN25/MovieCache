@@ -1,3 +1,4 @@
+import { setupPeopleCases } from "../surfaces/people-cases.js";
 import { handleApiKeySubmit, handleApiKeyClick } from "../surfaces/admin-api-keys.js";
 import { initializeCharadesReview } from "../surfaces/charades-review.js";
 import { initializeLibrarySound, librarySound } from "./library-sound.js";
@@ -166,6 +167,7 @@ import { changeScannerHistoryMode, changeScannerQueueFilter, clearScannerHistory
       fields.clubButton.addEventListener("click", goToClub);
       fields.headerSearchButton.addEventListener("click", runSearchCommand);
       fields.headerAddButton.addEventListener("click", goToCollectionAdd);
+      setupPeopleCases();
       fields.adminButton.addEventListener("click", goToAdmin);
       fields.privacyButton.addEventListener("click", openPrivacyDialog);
       fields.logoutButton.addEventListener("click", logout);

@@ -33,6 +33,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Agregado
 
+- Búsqueda y elección explícita de personas, filmografías en Club y revisión de casos por el administrador [IP5].
 - Claves de API desde el panel de administración, parte servidor [X13]: el owner puede
   cargar, reemplazar y borrar el token de TMDb con `GET`/`PUT`/`DELETE
   /api/admin/api-keys/{name}` y la app lo usa sin reiniciar. Se guarda en

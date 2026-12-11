@@ -15,8 +15,10 @@ async function loadModules(fetchImpl) {
   await recent.link(() => { throw new Error('sin imports'); });
   await recent.evaluate();
   const http = new vm.SyntheticModule(['apiFetch'], function () { this.setExport('apiFetch', fetchImpl); }, { context });
+  // Las fichas de persona se prueban en el navegador con el DOM y las imágenes reales del fixture.
+  const people = new vm.SyntheticModule(['PERSON_ROLES', 'personPortrait', 'personYears'], () => {}, { context });
   const search = new vm.SourceTextModule(searchSource, { context });
-  await search.link((spec) => (spec.endsWith('http.js') ? http : recent));
+  await search.link((spec) => ({ '../core/http.js': http, '../core/person.js': people, '../core/recent-searches.js': recent })[spec]);
   await search.evaluate();
   return { search: search.namespace, recent: recent.namespace };
 }
