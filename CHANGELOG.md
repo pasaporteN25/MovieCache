@@ -15,11 +15,11 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Antes de actualizar
 
-- **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v25 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. Los catálogos también cambian (ver abajo).
 - **Hacé un backup: `instance.db` no vuelve atrás.** Pasa del esquema v23 al v28 apenas se
-  abre, y la 0.10.0 se niega a abrirlo después. La v27 agrega las personas (directores y
-  reparto) [IP3]; la v28, el interruptor de Charadas y teléfono por colección [IP6/IP8]. Los catálogos (JSON y `movie-inbox.db`) no cambian de formato.
+  abre, y la 0.10.0 se niega a abrirlo después. La v26 agrega el traspaso de sesión del
+  teléfono a la web [S1]; la v27, las personas (directores y reparto) [IP3]; la v28, el
+  interruptor de Charadas y teléfono por colección [IP6/IP8]. Los catálogos también
+  cambian (ver abajo).
 - **Los teléfonos apareados ven cambiar una vez el id de todas sus obras.** Un teléfono que
   ya tenía una réplica tiene que volver a descargarla, y los cambios que no había subido
   quedan sin obra a la que aplicarse: sincronizalo antes de actualizar.
@@ -29,7 +29,7 @@ Los cambios relevantes del proyecto se documentan en este archivo.
   Curaduría existentes se conservan tal cual. Antes de actualizar, sacá un backup
   completo de la instancia (`movie-inbox backup create`, o `scripts/docker-backup.sh`
   en Docker): cubre `instance.db` y `movie-inbox.db`. Para volver a la 0.10.0 hay que
-  restaurar ese backup.
+  restaurar ese backup **en la misma ruta**: `instance.db` guarda rutas absolutas.
 
 ### Agregado
 

@@ -443,7 +443,7 @@ recomienda crear el snapshot completo anterior y comprobar que el directorio con
 al menos `movie-inbox.db` e `instance.db`. No usar `docker compose down --volumes`.
 
 **Al pasar de 0.10.0 a 0.11.0 el backup es obligatorio, no sólo recomendado.** Al abrirse,
-`instance.db` migra del esquema v23 al v25 y `movie-inbox.db` del v6 al v7, y las
+`instance.db` migra del esquema v23 al v28 y `movie-inbox.db` del v6 al v7, y las
 exportaciones JSON pasan de v10 a v11. La 0.10.0 no abre ninguno de esos formatos
 después. Antes del `git pull`:
 
@@ -453,7 +453,8 @@ bash scripts/docker-backup.sh
 
 Verificá el archivo con `backup verify` (ver «Backups automaticos»). Para volver a la
 0.10.0 hay que restaurar ese backup, porque la base migrada no se puede abrir con la
-versión anterior.
+versión anterior. Restauralo en la misma ruta: `instance.db` guarda rutas absolutas y en
+otra ubicación no arranca.
 
 ## Limites de este incremento
 
